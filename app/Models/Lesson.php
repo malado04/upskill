@@ -2,10 +2,32 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Lesson extends Model
 {
-    use HasFactory;
+    public const TYPES = [
+        'video' => 'Vidéo',
+        'text' => 'Lecture',
+        'quiz' => 'Quiz',
+    ];
+
+    protected $fillable = [
+        'course_module_id', 'title', 'type', 'video_url', 'content', 'objectives',
+        'resources', 'duration_minutes', 'position',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'objectives' => 'array',
+            'resources' => 'array',
+        ];
+    }
+
+    public function module(): BelongsTo
+    {
+        return $this->belongsTo(CourseModule::class, 'course_module_id');
+    }
 }

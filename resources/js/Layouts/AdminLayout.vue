@@ -1,0 +1,69 @@
+<script setup>
+import BrandLogo from '@/Components/BrandLogo.vue';
+import FlashMessage from '@/Components/FlashMessage.vue';
+import { Link, usePage } from '@inertiajs/vue3';
+import { BookOpen, ExternalLink, LayoutGrid, LogOut, Menu } from 'lucide-vue-next';
+import { ref } from 'vue';
+
+defineProps({
+    title: { type: String, required: true },
+    breadcrumb: { type: String, default: null },
+});
+
+const page = usePage();
+const open = ref(false);
+
+const groups = [
+    { label: null, items: [{ label: 'Tableau de bord', href: '/admin', icon: LayoutGrid, exact: true }] },
+    { label: 'Formation', items: [{ label: 'Cours et leçons', href: '/admin/cours', icon: BookOpen }] },
+];
+
+const isActive = (item) => (item.exact ? page.url.split('?')[0] === item.href : page.url.startsWith(item.href));
+</script>
+
+<template>
+    <div class="flex min-h-screen flex-col bg-[#F4F3EE] lg:flex-row">
+        <aside class="flex-col gap-0.5 bg-brand-900 px-3.5 py-5 lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-[256px] lg:shrink-0" :class="open ? 'flex' : 'hidden'">
+            <Link href="/admin" class="mb-3 px-2"><BrandLogo dark subtitle="Administration" /></Link>
+            <template v-for="group in groups" :key="group.label">
+                <div v-if="group.label" class="px-3 pt-4 pb-1.5 text-xs font-semibold tracking-[.08em] text-[#93A59C] uppercase">{{ group.label }}</div>
+                <Link
+                    v-for="item in group.items"
+                    :key="item.href"
+                    :href="item.href"
+                    class="flex items-center gap-3 rounded-[10px] px-3 py-2.5 text-[15px]"
+                    :class="isActive(item) ? 'bg-brand-600 font-semibold text-white' : 'text-[#C9D3CE] hover:bg-[#1B342A] hover:text-white'"
+                >
+                    <component :is="item.icon" class="size-[18px]" aria-hidden="true" />
+                    {{ item.label }}
+                </Link>
+            </template>
+            <div class="px-3 pt-4 pb-1.5 text-xs font-semibold tracking-[.08em] text-[#93A59C] uppercase">Site</div>
+            <Link href="/" class="flex items-center gap-3 rounded-[10px] px-3 py-2.5 text-[15px] text-[#C9D3CE] hover:bg-[#1B342A] hover:text-white">
+                <ExternalLink class="size-[18px]" aria-hidden="true" /> Voir le site
+            </Link>
+            <Link href="/deconnexion" method="post" as="button" class="flex items-center gap-3 rounded-[10px] px-3 py-2.5 text-left text-[15px] text-[#C9D3CE] hover:bg-[#1B342A] hover:text-white">
+                <LogOut class="size-[18px]" aria-hidden="true" /> Se déconnecter
+            </Link>
+        </aside>
+
+        <div class="flex min-w-0 flex-1 flex-col">
+            <header class="flex flex-wrap items-center justify-between gap-3.5 border-b border-sand-300 bg-white px-5 py-4 lg:px-8">
+                <div class="flex items-center gap-3">
+                    <button type="button" class="flex size-11 items-center justify-center rounded-xl border border-sand-300 lg:hidden" aria-label="Menu" :aria-expanded="open" @click="open = !open">
+                        <Menu class="size-5" aria-hidden="true" />
+                    </button>
+                    <div>
+                        <div class="text-[13px] text-muted">Administration<template v-if="breadcrumb"> / {{ breadcrumb }}</template></div>
+                        <h1 class="mt-0.5 text-2xl font-extrabold">{{ title }}</h1>
+                    </div>
+                </div>
+                <div class="flex flex-wrap items-center gap-2.5"><slot name="actions" /></div>
+            </header>
+            <main class="flex flex-col gap-5.5 px-5 pt-6.5 pb-11 lg:px-8">
+                <slot />
+            </main>
+        </div>
+        <FlashMessage />
+    </div>
+</template>
