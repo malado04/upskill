@@ -1,0 +1,97 @@
+# LMS Pikine Nord
+
+Plateforme de formation en ligne de la Mairie de Pikine Nord.
+Refonte complète sur **Laravel 13 + Inertia + Vue 3 + Tailwind CSS 4**, d’après la maquette validée.
+
+## Ce que contient l’application
+
+| Espace | Pages |
+| --- | --- |
+| Public | Accueil (niveaux du préscolaire à l’université, parcours), catalogue avec recherche et filtres (niveau, catégorie, TD/TP, difficulté, prix, format, tri), page de cours, parcours vers un objectif |
+| Comptes | Connexion, création de compte (élève avec son niveau et son objectif, ou parent), déconnexion |
+| Parent | Suivi de chaque enfant (niveau, objectif, cours, quiz, devoirs, parcours, historique) et création du compte de l’enfant |
+| Apprenant | Tableau de bord (reprise du cours, recommandations, parcours suivis), lecteur de leçon (vidéo, résumé, documents PDF, QCM, examen), historique par niveau, profil (niveau, objectif, centres d’intérêt), certificat imprimable |
+| Administration | Vue d’ensemble, cours et leçons (documents, TD/TP, questions, assistant IA), examens à corriger, parcours, niveaux |
+
+Le certificat est délivré automatiquement quand toutes les leçons d’un cours sont terminées, examen compris.
+
+### Une plateforme de documentation par niveau
+
+- **Niveaux** (`education_levels`) : Préscolaire, Primaire, Collège, Lycée, Université, Formation professionnelle. Pas de classes ni d’années scolaires : chaque cours a un niveau, l’administrateur gère la liste dans *Niveaux*.
+- **Leçons riches** : chaque leçon est un cours, un TD ou un TP. Elle peut contenir une vidéo, un texte, un résumé et des documents (`lesson_documents`) : PDF, images, vidéos, fichiers Office (20 Mo maximum chacun) ou liens (YouTube et Vimeo deviennent des vidéos).
+- **QCM et examens** : un QCM est noté automatiquement. Un examen final est chronométré ; ses questions ouvertes sont corrigées par le formateur dans *Examens à corriger*, et la note s’affiche ensuite chez l’élève et chez le parent.
+- **Profil et recommandations** : l’élève indique son niveau, ce qu’il veut devenir ou la formation qu’il prépare, et ses centres d’intérêt. Le tableau de bord lui propose les cours et les parcours qui correspondent, avec la raison de chaque suggestion.
+- **Parcours** (`learning_paths`) : une suite de cours vers un objectif (« Préparer une licence d’informatique », « Réussir le BFEM »…). L’élève suit sa progression étape par étape ; l’historique garde ses cours terminés de niveau en niveau, du préscolaire à l’université.
+- **Catégories** : matières scolaires, formations de la Mairie et catégories reprises d’upskill (Programmation, Design, Marketing, Business). La recherche trouve un cours par son titre, son résumé, son formateur, sa catégorie ou son niveau.
+
+### Assistant IA (facultatif)
+
+Dans l’éditeur d’une leçon, le formateur peut demander à Claude (Anthropic) un QCM, des questions d’examen, une fiche de TD/TP ou un résumé, adaptés au niveau et à l’objectif visé. Les PDF de la leçon servent de source. Rien n’est publié automatiquement : le résultat remplit le formulaire, le formateur relit puis enregistre. Aucune donnée personnelle d’élève n’est envoyée.
+
+Pour l’activer, ajoutez dans `.env` (jamais dans le dépôt) :
+
+```
+ANTHROPIC_API_KEY=votre-clé
+LMS_AI_MONTHLY_BUDGET_USD=20
+```
+
+Modèle utilisé : `claude-opus-5-5` (4 $ par million de jetons en entrée, 20 $ en sortie, soit environ 0,06 $ pour un QCM de 10 questions). Chaque génération est enregistrée avec son coût (`ai_generations`) et l’assistant s’arrête quand le budget du mois est atteint.
+
+## Installation en local
+
+Prérequis : PHP 8.3+, Composer, Node.js 20+.
+
+```bash
+composer install
+npm install
+cp .env.example .env
+php artisan key:generate
+touch database/database.sqlite
+php artisan migrate --seed
+php artisan storage:link
+npm run build        # ou « npm run dev » pendant le développement
+php artisan serve
+```
+
+Pour MySQL, renseignez `DB_CONNECTION=mysql` et les accès dans `.env` (ce fichier ne doit jamais être versionné).
+
+### Comptes de démonstration
+
+Créés par `php artisan migrate --seed`, avec le mot de passe `password` :
+
+- `admin@example.com` : administrateur
+- `apprenant@example.com` : apprenante avec des cours en cours
+- `eleve@example.com` : élève du primaire (objectif : devenir médecin)
+- `parent@example.com` : parent de cet élève
+- `ibou.seck@example.com` : lycéen qui prépare une licence d’informatique, avec une copie d’examen à corriger
+- `cheikh.gueye@example.com` : formateur
+
+Changez ou supprimez ces comptes avant toute mise en production.
+
+## Organisation du code
+
+- `app/Models` : `Course`, `CourseModule`, `Lesson`, `Category`, `Enrollment`, `Assignment`, `AssignmentSubmission`, `Certificate`, `Event`, `EducationLevel`, `LessonDocument`, `LearningPath`, `LearningPathStep`, `AiGeneration`, `QuizQuestion`, `QuizOption`, `QuizAttempt`
+- `app/Support/CourseProgress.php` : calcul de la progression et délivrance des certificats
+- `app/Support/Assessment.php` : correction des QCM et des examens
+- `app/Support/Recommendations.php` : cours et parcours conseillés selon le profil
+- `app/Services/AiAssistant.php` : appel à l’API Claude
+- `app/Http/Controllers` : site public, espace apprenant, `Admin/` pour l’administration
+- `resources/js/Layouts` : `PublicLayout`, `LearnerLayout`, `AdminLayout`
+- `resources/js/Components` : `CourseCard`, `ProgressBar`, `ProgressRing`, `Pagination`, `FlashMessage`…
+- `resources/js/Pages` : une page Vue par écran
+- `resources/css/app.css` : la charte (couleurs, polices, boutons, champs) sous forme de tokens Tailwind
+
+## Tests
+
+```bash
+php artisan test
+```
+
+## Rôles
+
+- **Administrateur** : tout le menu d’administration ; valide et publie les cours.
+- **Formateur** (`instructor`) : espace formateur limité à ses propres cours (programme, vidéo et texte de chaque leçon, photo du cours) et à la correction de leurs devoirs. Quand il demande la publication, le cours passe « En attente de validation » jusqu’à ce qu’un administrateur le publie.
+- **Apprenant** : espace apprenant (élève, étudiant ou adulte en formation).
+- **Parent** (`parent`) : espace parent, suivi des enfants rattachés.
+
+Les photos de cours et les documents sont enregistrés sur le disque `public` : lancez `php artisan storage:link` une fois après l’installation. Pour envoyer des fichiers de plus de 2 Mo, augmentez `upload_max_filesize` et `post_max_size` dans `php.ini` (par exemple 25M).

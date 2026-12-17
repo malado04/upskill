@@ -1,0 +1,603 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Certificate;
+use App\Models\AiGeneration;
+use App\Models\Course;
+use App\Models\EducationLevel;
+use App\Models\LearningPath;
+use App\Models\Lesson;
+use App\Models\User;
+use App\Services\AiAssistant;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Inertia\Testing\AssertableInertia as Assert;
+use Tests\TestCase;
+
+class LmsTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withoutVite();
+        $this->seed(DatabaseSeeder::class);
+    }
+
+    private function learner(): User
+    {
+        return User::where('email', 'apprenant@example.com')->first();
+    }
+
+    private function correctAnswers(Lesson $lesson): array
+    {
+        return $lesson->questions()->with('options')->get()
+            ->mapWithKeys(fn ($q) => [$q->id => $q->options->where('is_correct', true)->pluck('id')->all()])
+            ->all();
+    }
+
+    public function test_public_pages_render(): void
+    {
+        $this->get('/')->assertOk()->assertInertia(fn (Assert $page) => $page->component('Home')->has('featured', 4));
+        $this->get('/cours/initiation-a-linformatique')->assertOk()->assertInertia(fn (Assert $page) => $page->component('Courses/Show'));
+        $this->get('/connexion')->assertOk();
+        $this->get('/inscription')->assertOk();
+    }
+
+    public function test_catalogue_hides_drafts_and_filters(): void
+    {
+        $this->get('/cours')->assertInertia(fn (Assert $page) => $page->component('Courses/Index')->where('courses.total', 22));
+        $this->get('/cours/premiers-secours')->assertNotFound();
+        $this->get('/cours?categories[]=numerique')->assertInertia(fn (Assert $page) => $page->where('courses.total', 3));
+        $this->get('/cours?prix[]=payant')->assertInertia(fn (Assert $page) => $page->where('courses.total', 2));
+        $this->get('/cours?format[]=direct')->assertInertia(fn (Assert $page) => $page->where('courses.total', 1));
+        $this->get('/cours?q=Excel')->assertInertia(fn (Assert $page) => $page->where('courses.total', 1));
+    }
+
+    public function test_registration_creates_a_student(): void
+    {
+        $this->post('/inscription', [
+            'name' => 'Moussa Ndiaye',
+            'email' => 'moussa@example.com',
+            'password' => 'motdepasse',
+            'password_confirmation' => 'motdepasse',
+            'account' => 'student',
+        ])->assertRedirect('/espace');
+
+        $this->assertAuthenticated();
+        $this->assertSame('student', User::where('email', 'moussa@example.com')->value('role'));
+    }
+
+    public function test_login_redirects_by_role(): void
+    {
+        $this->post('/connexion', ['email' => 'admin@example.com', 'password' => 'password'])->assertRedirect('/admin');
+        $this->post('/deconnexion');
+        $this->post('/connexion', ['email' => 'apprenant@example.com', 'password' => 'password'])->assertRedirect('/espace');
+        $this->post('/deconnexion');
+        $this->post('/connexion', ['email' => 'apprenant@example.com', 'password' => 'faux'])->assertSessionHasErrors('email');
+    }
+
+    public function test_dashboard_requires_login(): void
+    {
+        $this->get('/espace')->assertRedirect('/connexion');
+        $this->actingAs($this->learner())->get('/espace')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->component('Dashboard')->where('current.title', 'Initiation à l’informatique'));
+    }
+
+    public function test_enrolling_and_finishing_a_course_issues_a_certificate(): void
+    {
+        $user = User::factory()->create();
+        $course = Course::where('slug', 'bien-utiliser-son-smartphone')->first();
+
+        $this->actingAs($user)->get("/apprendre/{$course->slug}")->assertRedirect("/cours/{$course->slug}");
+        $this->post("/cours/{$course->slug}/inscription")->assertRedirect("/apprendre/{$course->slug}");
+
+        $lessons = $course->lessons()->get();
+        $this->get("/apprendre/{$course->slug}")->assertInertia(fn (Assert $page) => $page->where('lesson.id', $lessons->first()->id));
+
+        $this->post("/lecons/{$lessons[0]->id}/terminer")->assertRedirect("/apprendre/{$course->slug}/{$lessons[1]->id}");
+
+        foreach ($lessons->skip(1) as $lesson) {
+            $response = $lesson->questions()->exists()
+                ? $this->post("/lecons/{$lesson->id}/quiz", ['answers' => $this->correctAnswers($lesson)])
+                : $this->post("/lecons/{$lesson->id}/terminer");
+        }
+
+        $response->assertRedirect('/espace');
+        $certificate = Certificate::where('user_id', $user->id)->where('course_id', $course->id)->firstOrFail();
+        $this->get("/certificats/{$certificate->code}")->assertOk();
+    }
+
+    public function test_students_cannot_open_other_courses_or_certificates(): void
+    {
+        $user = User::factory()->create();
+        $lesson = Lesson::first();
+
+        $this->actingAs($user)->post("/lecons/{$lesson->id}/terminer")->assertForbidden();
+        $this->get('/certificats/'.Certificate::first()->code)->assertForbidden();
+        $this->get('/admin')->assertForbidden();
+    }
+
+    public function test_admin_can_create_and_edit_a_course_with_its_programme(): void
+    {
+        $admin = User::where('role', 'admin')->first();
+        $this->actingAs($admin)->get('/admin')->assertOk()->assertInertia(fn (Assert $page) => $page->component('Admin/Dashboard')->has('weeks', 8));
+
+        $this->post('/admin/cours', [
+            'title' => 'Jardinage urbain',
+            'summary' => 'Cultiver des légumes sur un toit.',
+            'category_id' => 1,
+            'level' => 'debutant',
+            'price' => 0,
+            'status' => 'published',
+            'has_certificate' => true,
+            'pass_mark' => 70,
+            'modules' => [
+                ['title' => 'Bases', 'lessons' => [
+                    ['title' => 'Le sol', 'type' => 'video', 'duration' => 10],
+                    ['title' => 'Les semis', 'type' => 'video', 'duration' => 12],
+                ]],
+            ],
+        ])->assertRedirect('/admin/cours/jardinage-urbain/edit');
+
+        $course = Course::where('slug', 'jardinage-urbain')->firstOrFail();
+        $this->assertSame(2, $course->lessons()->count());
+        $first = $course->lessons()->first();
+
+        // Réordonne, renomme, retire une leçon et ajoute un module.
+        $this->put('/admin/cours/jardinage-urbain', [
+            ...$course->only(['title', 'summary', 'category_id', 'level', 'price', 'status', 'pass_mark']),
+            'has_certificate' => true,
+            'modules' => [
+                ['title' => 'Introduction', 'lessons' => [['title' => 'Bienvenue', 'type' => 'text', 'duration' => 3]]],
+                ['id' => $first->course_module_id, 'title' => 'Bases', 'lessons' => [
+                    ['id' => $first->id, 'title' => 'Le sol vivant', 'type' => 'video', 'duration' => 15],
+                ]],
+            ],
+        ])->assertRedirect();
+
+        $titles = $course->lessons()->pluck('lessons.title')->all();
+        $this->assertSame(['Bienvenue', 'Le sol vivant'], $titles);
+        $this->assertSame($first->id, Lesson::where('title', 'Le sol vivant')->value('id'));
+
+        $this->delete('/admin/cours/jardinage-urbain')->assertRedirect('/admin/cours');
+        $this->assertDatabaseMissing('courses', ['slug' => 'jardinage-urbain']);
+    }
+
+    public function test_every_menu_page_renders(): void
+    {
+        foreach (['/livres', '/conditions', '/confidentialite', '/cookies', '/parcours', '/parcours/devenir-entrepreneur'] as $url) {
+            $this->get($url)->assertOk();
+        }
+
+        $this->actingAs($this->learner());
+        foreach (['/espace/cours', '/espace/devoirs', '/espace/certificats', '/espace/profil', '/espace/livres', '/espace/messages'] as $url) {
+            $this->get($url)->assertOk();
+        }
+
+        $this->actingAs(User::where('role', 'admin')->first());
+        foreach (['/admin', '/admin/cours', '/admin/categories', '/admin/devoirs', '/admin/certificats', '/admin/apprenants', '/admin/staff', '/admin/niveaux', '/admin/parcours', '/admin/parcours/create', '/admin/examens', '/admin/calendrier', '/admin/livres', '/admin/messages', '/admin/revenus', '/admin/pages', '/admin/parametres'] as $url) {
+            $this->get($url)->assertOk();
+        }
+    }
+
+    public function test_learner_can_submit_an_assignment_and_comment_a_lesson(): void
+    {
+        $user = $this->learner();
+        $assignment = \App\Models\Assignment::where('title', 'Lettre de motivation')->first();
+
+        $this->actingAs($user)->post("/espace/devoirs/{$assignment->id}", ['answer' => 'Ma lettre'])->assertRedirect();
+        $this->assertDatabaseHas('assignment_submissions', ['assignment_id' => $assignment->id, 'user_id' => $user->id]);
+
+        $lesson = Lesson::where('title', 'Word et mise en page')->first();
+        $this->post("/lecons/{$lesson->id}/commentaires", ['body' => 'Merci !'])->assertRedirect();
+        $this->get("/apprendre/initiation-a-linformatique/{$lesson->id}")
+            ->assertInertia(fn (Assert $page) => $page->has('comments', 3)->has('quizzes', 3));
+    }
+
+    public function test_instructor_only_manages_own_courses_and_needs_validation_to_publish(): void
+    {
+        Storage::fake('public');
+        $instructor = User::where('email', 'cheikh.gueye@example.com')->first();
+        $other = Course::where('slug', 'initiation-a-linformatique')->first();
+
+        $this->actingAs($instructor)->get('/admin/cours')
+            ->assertInertia(fn (Assert $page) => $page->where('courses.total', 4));
+        $this->get("/admin/cours/{$other->slug}/edit")->assertForbidden();
+        $this->get('/admin')->assertForbidden();
+        $this->get('/admin/apprenants')->assertForbidden();
+
+        $this->post('/admin/cours', [
+            'title' => 'Tableaux croisés',
+            'summary' => 'Analyser des données.',
+            'category_id' => 1,
+            'instructor_id' => 1,
+            'level' => 'avance',
+            'price' => 0,
+            'status' => 'published',
+            'pass_mark' => 70,
+            'cover' => UploadedFile::fake()->image('cover.jpg', 800, 450),
+            'modules' => [['title' => 'Bases', 'lessons' => [['title' => 'Premier tableau', 'type' => 'video', 'duration' => 10, 'video_url' => 'https://www.youtube.com/watch?v=dQw4w9WgXcQ']]]],
+        ])->assertRedirect();
+
+        $course = Course::where('slug', 'tableaux-croises')->firstOrFail();
+        $this->assertSame('pending', $course->status);
+        $this->assertSame($instructor->id, $course->instructor_id);
+        Storage::disk('public')->assertExists($course->cover_path);
+        $this->assertSame('https://www.youtube.com/watch?v=dQw4w9WgXcQ', $course->lessons()->first()->video_url);
+        $this->get('/cours/tableaux-croises')->assertOk();
+        $this->post('/deconnexion');
+        $this->get('/cours/tableaux-croises')->assertNotFound();
+
+        $admin = User::where('role', 'admin')->first();
+        $this->actingAs($admin)->put('/admin/cours/tableaux-croises', [
+            ...$course->only(['title', 'summary', 'category_id', 'level', 'price', 'pass_mark']),
+            'status' => 'published',
+        ])->assertRedirect();
+        $this->assertSame('published', $course->fresh()->status);
+        $this->assertSame(1, $course->lessons()->count());
+    }
+
+    public function test_catalogue_is_organised_by_level_and_nature(): void
+    {
+        $this->get('/')->assertInertia(fn (Assert $page) => $page->has('educationLevels', 6)->has('paths', 4));
+
+        $this->get('/cours?niveau=universite')->assertInertia(fn (Assert $page) => $page
+            ->where('courses.total', 4)
+            ->where('courses.data.0.education_level', 'Université')
+            ->has('educationLevels', 6));
+        $this->get('/cours?niveau=prescolaire')->assertInertia(fn (Assert $page) => $page->where('courses.total', 1));
+
+        // Cours qui proposent des TD.
+        $this->get('/cours?nature=td')->assertInertia(fn (Assert $page) => $page->where('courses.total', 2));
+
+        // La recherche trouve la catégorie (reprise d'upskill) et le niveau.
+        $this->get('/cours?q=Marketing')->assertInertia(fn (Assert $page) => $page->where('courses.data.0.category', 'Marketing'));
+        $this->get('/cours?q=Lycée')->assertInertia(fn (Assert $page) => $page->where('courses.data.0.education_level', 'Lycée'));
+    }
+
+    public function test_quiz_is_graded_automatically(): void
+    {
+        $user = User::factory()->create();
+        $course = Course::where('slug', 'mathematiques-cm1-les-fractions')->firstOrFail();
+        $quiz = $course->lessons()->where('type', 'quiz')->firstOrFail();
+        $this->actingAs($user)->post("/cours/{$course->slug}/inscription");
+
+        $this->get("/apprendre/{$course->slug}/{$quiz->id}")->assertInertia(fn (Assert $page) => $page
+            ->has('quiz.questions', 2)
+            ->missing('quiz.questions.0.options.0.is_correct'));
+
+        // Le bouton « Terminer » ne suffit pas pour un QCM.
+        $this->post("/lecons/{$quiz->id}/terminer")->assertSessionHas('error');
+
+        $wrong = collect($this->correctAnswers($quiz))->map(fn () => [0])->all();
+        $this->post("/lecons/{$quiz->id}/quiz", ['answers' => $wrong])->assertSessionHas('error');
+        $this->assertDatabaseHas('quiz_attempts', ['user_id' => $user->id, 'lesson_id' => $quiz->id, 'score' => 0, 'passed' => false]);
+        $this->assertFalse($user->completedLessons()->where('lessons.id', $quiz->id)->exists());
+
+        $this->post("/lecons/{$quiz->id}/quiz", ['answers' => $this->correctAnswers($quiz)]);
+        $this->assertDatabaseHas('quiz_attempts', ['user_id' => $user->id, 'lesson_id' => $quiz->id, 'score' => 100, 'passed' => true]);
+        $this->assertTrue($user->completedLessons()->where('lessons.id', $quiz->id)->exists());
+    }
+
+    public function test_parent_follows_children_and_creates_their_account(): void
+    {
+        $parent = User::where('email', 'parent@example.com')->firstOrFail();
+
+        $this->post('/connexion', ['email' => 'parent@example.com', 'password' => 'password'])->assertRedirect('/parent');
+        $this->get('/parent')->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->component('Parent/Dashboard')
+            ->where('children.0.name', 'Moussa Diallo')
+            ->where('children.0.level', 'Primaire')
+            ->where('children.0.goal', 'Devenir médecin')
+            ->where('children.0.level_url', '/cours?niveau=primaire')
+            ->where('children.0.paths.0.title', 'Bien réussir au primaire'));
+
+        $level = EducationLevel::where('slug', 'college')->firstOrFail();
+        $this->post('/parent/enfants', [
+            'name' => 'Awa Diallo Junior',
+            'email' => 'awa.junior@example.com',
+            'password' => 'motdepasse',
+            'education_level_id' => $level->id,
+            'goal' => 'Ingénieure',
+            'relationship' => 'mere',
+        ])->assertSessionHas('success');
+
+        $child = User::where('email', 'awa.junior@example.com')->firstOrFail();
+        $this->assertSame('student', $child->role);
+        $this->assertSame($level->id, $child->education_level_id);
+        $this->assertSame('metier', $child->goal_type);
+        $this->assertTrue($parent->children()->whereKey($child->id)->exists());
+
+        // Un apprenant n'a pas d'espace parent.
+        $this->actingAs($this->learner())->get('/parent')->assertForbidden();
+        $this->post('/parent/enfants', [])->assertForbidden();
+    }
+
+    public function test_parent_can_register(): void
+    {
+        $this->post('/inscription', [
+            'name' => 'Aissatou Sow',
+            'email' => 'aissatou@example.com',
+            'password' => 'motdepasse',
+            'password_confirmation' => 'motdepasse',
+            'account' => 'parent',
+        ])->assertRedirect('/parent');
+        $this->assertSame('parent', User::where('email', 'aissatou@example.com')->value('role'));
+    }
+
+    public function test_student_registers_with_a_goal_and_gets_recommendations(): void
+    {
+        $lycee = EducationLevel::where('slug', 'lycee')->firstOrFail();
+        $this->post('/inscription', [
+            'name' => 'Fatou Ndiaye',
+            'email' => 'fatou@example.com',
+            'password' => 'motdepasse',
+            'password_confirmation' => 'motdepasse',
+            'account' => 'student',
+            'education_level_id' => $lycee->id,
+            'goal_type' => 'formation',
+            'goal' => 'Préparer une licence d’informatique',
+        ])->assertRedirect('/espace');
+
+        $user = User::where('email', 'fatou@example.com')->firstOrFail();
+        $this->assertTrue($user->hasLearningProfile());
+
+        // Le parcours qui correspond à l'objectif est proposé en premier.
+        $this->get('/espace')->assertInertia(fn (Assert $page) => $page
+            ->where('profile.complete', true)
+            ->where('suggestedPaths.0.slug', 'preparer-une-licence-dinformatique')
+            ->has('recommended.0.reason'));
+        $this->get('/parcours')->assertInertia(fn (Assert $page) => $page->where('paths.0.slug', 'preparer-une-licence-dinformatique'));
+
+        // Suivre le parcours inscrit au premier cours non terminé, recommandé comme « étape suivante ».
+        $path = LearningPath::where('slug', 'preparer-une-licence-dinformatique')->firstOrFail();
+        $first = $path->steps()->orderBy('position')->first()->course;
+        $this->post('/parcours/preparer-une-licence-dinformatique/suivre')->assertRedirect();
+        $this->assertTrue($user->learningPaths()->whereKey($path->id)->exists());
+        $this->assertTrue($user->enrollments()->where('course_id', $first->id)->exists());
+        $this->get('/espace')->assertInertia(fn (Assert $page) => $page
+            ->where('paths.0.slug', 'preparer-une-licence-dinformatique')
+            ->where('paths.0.next.slug', $first->slug));
+
+        $this->delete('/parcours/preparer-une-licence-dinformatique/suivre')->assertRedirect();
+        $this->assertFalse($user->learningPaths()->whereKey($path->id)->exists());
+
+        // Un parent n'a ni niveau ni objectif.
+        $this->post('/deconnexion');
+        $this->post('/inscription', [
+            'name' => 'Mamadou Fall', 'email' => 'mamadou@example.com', 'password' => 'motdepasse', 'password_confirmation' => 'motdepasse',
+            'account' => 'parent', 'education_level_id' => $lycee->id, 'goal' => 'x',
+        ]);
+        $this->assertNull(User::where('email', 'mamadou@example.com')->value('education_level_id'));
+    }
+
+    public function test_student_updates_profile_and_sees_history(): void
+    {
+        $user = $this->learner();
+        $category = \App\Models\Category::first();
+        $level = EducationLevel::where('slug', 'universite')->firstOrFail();
+
+        $this->actingAs($user)->put('/espace/profil', [
+            'name' => $user->name,
+            'email' => $user->email,
+            'education_level_id' => $level->id,
+            'goal_type' => 'metier',
+            'goal' => 'Devenir comptable',
+            'interests' => [$category->id],
+        ])->assertSessionHas('success');
+
+        $user->refresh();
+        $this->assertSame($level->id, $user->education_level_id);
+        $this->assertSame('Devenir comptable', $user->goal);
+        $this->assertSame([$category->id], $user->interests);
+
+        $this->get('/espace/profil')->assertInertia(fn (Assert $page) => $page->where('profile.goal', 'Devenir comptable')->has('educationLevels', 6));
+        $this->get('/espace/cours')->assertInertia(fn (Assert $page) => $page->has('history.0.courses.0.title'));
+    }
+
+    public function test_exam_is_timed_and_open_answers_are_graded_by_the_instructor(): void
+    {
+        $user = User::factory()->create();
+        $course = Course::where('slug', 'programmer-en-python-pas-a-pas')->firstOrFail();
+        $exam = $course->lessons()->where('type', 'exam')->firstOrFail();
+        $this->actingAs($user)->post("/cours/{$course->slug}/inscription");
+
+        // Les questions restent cachées tant que l'examen n'a pas commencé.
+        $this->get("/apprendre/{$course->slug}/{$exam->id}")->assertInertia(fn (Assert $page) => $page
+            ->where('quiz.is_exam', true)
+            ->where('quiz.started', false)
+            ->where('quiz.questions', []));
+        $this->post("/lecons/{$exam->id}/quiz", ['answers' => [1 => [1]]])->assertSessionHas('error');
+        $this->post("/lecons/{$exam->id}/terminer")->assertSessionHas('error');
+
+        $this->post("/lecons/{$exam->id}/examen")->assertRedirect();
+        $this->get("/apprendre/{$course->slug}/{$exam->id}")->assertInertia(fn (Assert $page) => $page
+            ->where('quiz.started', true)
+            ->where('quiz.duration', 30)
+            ->missing('quiz.questions.0.options.0.is_correct'));
+
+        $answers = $this->correctAnswers($exam);
+        $open = $exam->questions()->where('type', 'open')->firstOrFail();
+        $answers[$open->id] = 'Une boucle répète des instructions tant qu’une condition est vraie.';
+        $this->post("/lecons/{$exam->id}/quiz", ['answers' => $answers])->assertSessionHas('success');
+
+        $attempt = \App\Models\QuizAttempt::where('user_id', $user->id)->where('lesson_id', $exam->id)->firstOrFail();
+        $this->assertSame('pending', $attempt->status);
+        $this->assertNull($attempt->score);
+
+        // Pas de nouvelle copie tant que la précédente n'est pas corrigée.
+        $this->post("/lecons/{$exam->id}/examen");
+        $this->post("/lecons/{$exam->id}/quiz", ['answers' => $answers])->assertSessionHas('error');
+
+        // Le temps dépassé est refusé.
+        $this->travel(40)->minutes();
+        $this->post("/lecons/{$exam->id}/examen");
+        $this->travel(35)->minutes();
+        $attempt->update(['status' => 'graded', 'score' => 0]);
+        $this->post("/lecons/{$exam->id}/quiz", ['answers' => $answers])->assertSessionHas('error');
+        $attempt->update(['status' => 'pending', 'score' => null]);
+        $this->travelBack();
+
+        // Le formateur voit la copie et la corrige.
+        $staff = $course->instructor ?? User::where('role', 'admin')->first();
+        $this->actingAs($staff)->get('/admin/examens')->assertInertia(fn (Assert $page) => $page->component('Admin/Exams')->where('pendingCount', fn ($n) => $n >= 1));
+        $this->put("/admin/examens/{$attempt->id}", ['points' => [$open->id => $open->points], 'feedback' => 'Très bien.'])->assertSessionHas('success');
+
+        $attempt->refresh();
+        $this->assertSame('graded', $attempt->status);
+        $this->assertSame(100, $attempt->score);
+        $this->assertTrue($attempt->passed);
+        $this->assertTrue($user->completedLessons()->where('lessons.id', $exam->id)->exists());
+
+        // Un autre apprenant ne peut pas corriger.
+        $this->actingAs($this->learner())->put("/admin/examens/{$attempt->id}", ['points' => []])->assertForbidden();
+    }
+
+    public function test_instructor_publishes_documents_td_and_open_questions(): void
+    {
+        Storage::fake('public');
+        $this->actingAs(User::where('role', 'admin')->first());
+        $level = EducationLevel::where('slug', 'universite')->firstOrFail();
+
+        $this->post('/admin/cours', [
+            'title' => 'Méthodologie de la thèse',
+            'summary' => 'Rédiger et soutenir sa thèse.',
+            'category_id' => \App\Models\Category::first()->id,
+            'education_level_id' => $level->id,
+            'level' => 'avance',
+            'price' => 0,
+            'status' => 'published',
+            'pass_mark' => 50,
+            'modules' => [[
+                'title' => 'Bases',
+                'lessons' => [
+                    [
+                        'title' => 'Plan de la thèse', 'type' => 'text', 'kind' => 'cours', 'duration' => 10,
+                        'summary' => 'Introduction, chapitres, conclusion.',
+                        'uploads' => [UploadedFile::fake()->create('plan.pdf', 200, 'application/pdf'), UploadedFile::fake()->image('schema.png')],
+                        'links' => [['title' => 'Vidéo d’introduction', 'url' => 'https://www.youtube.com/watch?v=abc123']],
+                    ],
+                    ['title' => 'TD : rédiger une problématique', 'type' => 'text', 'kind' => 'td', 'duration' => 20],
+                    [
+                        'title' => 'Examen final', 'type' => 'exam', 'duration' => 20,
+                        'questions' => [
+                            ['question' => 'Combien de chapitres au minimum ?', 'type' => 'single', 'points' => 2,
+                                'options' => [['label' => 'Un', 'is_correct' => false], ['label' => 'Trois', 'is_correct' => true]]],
+                            ['question' => 'Expliquez ce qu’est une problématique.', 'type' => 'open', 'points' => 4],
+                        ],
+                    ],
+                ],
+            ]],
+        ])->assertSessionHasNoErrors();
+
+        $course = Course::where('title', 'Méthodologie de la thèse')->firstOrFail();
+        $this->assertSame($level->id, $course->education_level_id);
+        [$first, $td, $exam] = $course->lessons()->get()->all();
+
+        $this->assertSame('td', $td->kind);
+        $this->assertSame('Introduction, chapitres, conclusion.', $first->summary);
+        $docs = $first->documents()->orderBy('position')->get();
+        $this->assertSame(['pdf', 'image', 'video'], $docs->pluck('type')->all());
+        Storage::disk('public')->assertExists($docs[0]->path);
+        $this->assertSame(['single', 'open'], $exam->questions()->pluck('type')->all());
+
+        // Une question à choix sans bonne réponse est refusée.
+        $this->put("/admin/cours/{$course->slug}", [
+            ...$course->only(['title', 'summary', 'category_id', 'education_level_id', 'level', 'price', 'status', 'pass_mark']),
+            'modules' => [['title' => 'Bases', 'lessons' => [[
+                'title' => 'Quiz', 'type' => 'quiz', 'duration' => 5,
+                'questions' => [['question' => 'Q ?', 'type' => 'single', 'points' => 1, 'options' => [['label' => 'A', 'is_correct' => false], ['label' => 'B', 'is_correct' => false]]]],
+            ]]]],
+        ])->assertSessionHasErrors();
+
+        // Un fichier non autorisé est refusé.
+        $this->put("/admin/cours/{$course->slug}", [
+            ...$course->only(['title', 'summary', 'category_id', 'education_level_id', 'level', 'price', 'status', 'pass_mark']),
+            'modules' => [['title' => 'Bases', 'lessons' => [[
+                'title' => 'Leçon', 'type' => 'text', 'duration' => 5,
+                'uploads' => [UploadedFile::fake()->create('virus.exe', 10, 'application/x-msdownload')],
+            ]]]],
+        ])->assertSessionHasErrors();
+
+        // L'apprenant voit le résumé et les documents.
+        $student = User::factory()->create();
+        $this->actingAs($student)->post("/cours/{$course->slug}/inscription");
+        $this->get("/apprendre/{$course->slug}/{$first->id}")->assertInertia(fn (Assert $page) => $page
+            ->where('lesson.summary', 'Introduction, chapitres, conclusion.')
+            ->has('lesson.documents', 3));
+    }
+
+    public function test_admin_manages_levels_and_paths(): void
+    {
+        $this->actingAs(User::where('role', 'admin')->first());
+
+        $this->post('/admin/niveaux', ['name' => 'Doctorat', 'ages' => '25 ans et plus', 'color' => '#334455'])->assertSessionHas('success');
+        $level = EducationLevel::where('name', 'Doctorat')->firstOrFail();
+        $this->assertSame('doctorat', $level->slug);
+
+        $courses = Course::published()->take(2)->pluck('id');
+        $this->post('/admin/parcours', [
+            'title' => 'Devenir chercheur',
+            'summary' => 'Du master au doctorat.',
+            'goal_type' => 'metier',
+            'keywords' => 'recherche, thèse, doctorat',
+            'education_level_id' => $level->id,
+            'color' => '#1F6F4A',
+            'status' => 'published',
+            'steps' => [['course_id' => $courses[0]], ['course_id' => $courses[1], 'note' => 'Après le master']],
+        ])->assertRedirect();
+
+        $path = LearningPath::where('title', 'Devenir chercheur')->firstOrFail();
+        $this->assertSame($courses->all(), $path->steps()->orderBy('position')->pluck('course_id')->all());
+        $this->get("/parcours/{$path->slug}")->assertOk()->assertInertia(fn (Assert $page) => $page->component('Paths/Show'));
+
+        $this->delete("/admin/niveaux/{$level->id}")->assertSessionHas('success');
+
+        // Les parcours sont réservés à l'administration.
+        $instructor = User::where('role', 'instructor')->first();
+        $this->actingAs($instructor)->get('/admin/parcours')->assertForbidden();
+    }
+
+    public function test_ai_assistant_generates_content_for_review(): void
+    {
+        $instructor = User::where('role', 'instructor')->first();
+        $payload = ['mode' => 'qcm', 'course_title' => 'Python', 'lesson_title' => 'Les boucles', 'content' => 'for et while', 'count' => 2];
+
+        // Sans clé, l'assistant est désactivé.
+        config(['lms.ai.enabled' => true, 'lms.ai.api_key' => null]);
+        $this->actingAs($instructor)->postJson('/admin/ia/generer', $payload)->assertStatus(422);
+
+        config(['lms.ai.api_key' => 'test-key', 'lms.ai.monthly_budget_usd' => 1]);
+        $this->app->instance(AiAssistant::class, new class extends AiAssistant
+        {
+            protected function call(string $system, array $content, array $schema): array
+            {
+                return [
+                    'text' => json_encode(['questions' => [
+                        ['question' => 'Quelle boucle répète tant qu’une condition est vraie ?', 'type' => 'single', 'points' => 1, 'explanation' => '', 'options' => [
+                            ['label' => 'while', 'is_correct' => true], ['label' => 'if', 'is_correct' => false],
+                        ]],
+                    ]]),
+                    'input_tokens' => 100_000,
+                    'output_tokens' => 50_000,
+                ];
+            }
+        });
+
+        $this->postJson('/admin/ia/generer', $payload)->assertOk()->assertJsonPath('result.questions.0.options.0.label', 'while');
+        $generation = AiGeneration::firstOrFail();
+        $this->assertSame($instructor->id, $generation->user_id);
+        $this->assertEqualsWithDelta(1.4, (float) $generation->cost_usd, 0.001);
+
+        // Budget du mois dépassé (1,40 $ > 1 $) : plus de génération.
+        $this->postJson('/admin/ia/generer', $payload)->assertStatus(422)->assertJsonPath('message', fn ($m) => str_contains($m, 'budget'));
+
+        // Les apprenants n'y ont pas accès.
+        $this->actingAs($this->learner())->postJson('/admin/ia/generer', $payload)->assertForbidden();
+    }
+}

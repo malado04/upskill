@@ -2,10 +2,66 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Lesson extends Model
 {
-    use HasFactory;
+    public const TYPES = [
+        'video' => 'Vidéo',
+        'text' => 'Lecture',
+        'quiz' => 'Quiz',
+        'exam' => 'Examen',
+    ];
+
+    /** Nature pédagogique du contenu. */
+    public const KINDS = [
+        'cours' => 'Cours',
+        'td' => 'TD',
+        'tp' => 'TP',
+    ];
+
+    protected $fillable = [
+        'course_module_id', 'title', 'type', 'kind', 'video_url', 'content', 'summary', 'objectives',
+        'duration_minutes', 'position',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'objectives' => 'array',
+        ];
+    }
+
+    public function module(): BelongsTo
+    {
+        return $this->belongsTo(CourseModule::class, 'course_module_id');
+    }
+
+    public function questions(): HasMany
+    {
+        return $this->hasMany(QuizQuestion::class)->orderBy('position');
+    }
+
+    public function attempts(): HasMany
+    {
+        return $this->hasMany(QuizAttempt::class);
+    }
+
+    public function documents(): HasMany
+    {
+        return $this->hasMany(LessonDocument::class)->orderBy('position');
+    }
+
+    /** Leçon évaluée par des questions (QCM ou examen). */
+    public function isAssessment(): bool
+    {
+        return in_array($this->type, ['quiz', 'exam'], true);
+    }
+
+    public function comments(): HasMany
+    {
+        return $this->hasMany(LessonComment::class)->latest();
+    }
 }

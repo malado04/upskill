@@ -2,104 +2,27 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Assignment;
-use App\Models\CertificateTemplate;
-use App\Models\Course;
-use App\Models\Student;
-use App\Models\User;
+use App\Models\Certificate;
 use Illuminate\Http\Request;
-use Illuminate\Support\Str;
+use Inertia\Inertia;
+use Inertia\Response;
 
-class CertificateController extends BaseController
+class CertificateController extends Controller
 {
-    public function certificates()
+    public function show(Request $request, Certificate $certificate): Response
     {
-        $certificates = CertificateTemplate::where(
-            "workspace_id",
-            $this->user->workspace_id
-        )->get();
+        abort_unless($certificate->user_id === $request->user()->id || $request->user()->canManageCourse($certificate->course), 403);
 
-        $students = Student::all()
-            ->keyBy("id")
-            ->all();
-        $courses = Course::all()
-            ->keyBy("id")
-            ->all();
+        $certificate->load(['user', 'course.instructor']);
 
-        return \view("certificates.certificates", [
-            "selected_navigation" => "certificates",
-            "certificates" => $certificates,
-            "students" => $students,
-            "courses" => $courses,
+        return Inertia::render('Certificate', [
+            'certificate' => [
+                'code' => $certificate->code,
+                'name' => $certificate->user->name,
+                'course' => $certificate->course->title,
+                'instructor' => $certificate->course->instructor?->name,
+                'issued_at' => $certificate->issued_at->locale('fr')->translatedFormat('j F Y'),
+            ],
         ]);
-    }
-
-    public function newCertificate(Request $request)
-    {
-        $certificate = false;
-
-        if ($request->id) {
-            $certificate = CertificateTemplate::where(
-                "workspace_id",
-                $this->user->workspace_id
-            )
-                ->where("id", $request->id)
-                ->first();
-        }
-
-        $students = Student::all()
-            ->keyBy("id")
-            ->all();
-        $courses = Course::all()
-            ->keyBy("id")
-            ->all();
-
-        return \view("certificates.create-certificate", [
-            "selected_navigation" => "certificates",
-            "certificate" => $certificate,
-            "students" => $students,
-            "courses" => $courses,
-        ]);
-    }
-
-    public function certificateTemplatePost(Request $request)
-    {
-        $request->validate([
-            "title" => "nullable|string",
-            "logo" => "nullable|file|mimes:jpg,png",
-        ]);
-
-        $certificate = false;
-
-        if ($request->id) {
-            $certificate = CertificateTemplate::where(
-                "workspace_id",
-                $this->user->workspace_id
-            )
-                ->where("id", $request->id)
-                ->first();
-        }
-
-        if (!$certificate) {
-            $certificate = new CertificateTemplate();
-            $certificate->uuid = Str::uuid();
-            $certificate->workspace_id = $this->user->workspace_id;
-        }
-
-        $path = null;
-        if ($request->logo) {
-            $path = $request->file("logo")->store("media", "uploads");
-        }
-        if (!empty($path)) {
-            $certificate->logo = $path;
-        }
-
-        $certificate->title = $request->title;
-        $certificate->course_id = $request->course_id;
-        $certificate->border_color = $request->border_color;
-        $certificate->background_color = $request->background_color;
-        $certificate->save();
-
-        return redirect()->back();
     }
 }
