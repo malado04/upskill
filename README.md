@@ -25,6 +25,7 @@ cp .env.example .env
 php artisan key:generate
 touch database/database.sqlite
 php artisan migrate --seed
+php artisan storage:link
 npm run build        # ou « npm run dev » pendant le développement
 php artisan serve
 ```
@@ -55,3 +56,11 @@ Changez ou supprimez ces comptes avant toute mise en production.
 ```bash
 php artisan test
 ```
+
+## Rôles
+
+- **Administrateur** : tout le menu d’administration ; valide et publie les cours.
+- **Formateur** (`instructor`) : espace formateur limité à ses propres cours (programme, vidéo et texte de chaque leçon, photo du cours) et à la correction de leurs devoirs. Quand il demande la publication, le cours passe « En attente de validation » jusqu’à ce qu’un administrateur le publie.
+- **Apprenant** : espace apprenant.
+
+Les photos de cours sont enregistrées sur le disque `public` : lancez `php artisan storage:link` une fois après l’installation.

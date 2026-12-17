@@ -32,7 +32,7 @@ class HomeController extends Controller
                 ->orderBy('id')
                 ->get(['id', 'name', 'slug', 'color']),
             'featured' => $featured->map->toCard(),
-            'nextEvent' => Event::where('starts_at', '>=', now())->orderBy('starts_at')->first(['title', 'location', 'starts_at']),
+            'nextEvent' => Event::where('kind', 'workshop')->where('starts_at', '>=', now())->orderBy('starts_at')->first(['title', 'location', 'starts_at']),
         ]);
     }
 }

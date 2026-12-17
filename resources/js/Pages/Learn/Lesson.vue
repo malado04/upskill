@@ -1,17 +1,19 @@
 <script setup>
 import FlashMessage from '@/Components/FlashMessage.vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
-import { ArrowLeft, ArrowRight, Award, Check, ChevronLeft, FileText, ListChecks, Play } from 'lucide-vue-next';
+import { ArrowLeft, ArrowRight, Award, Check, ChevronLeft, FileText, ListChecks, MessageCircle, Play } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
 
 const props = defineProps({
     course: Object,
     lesson: Object,
+    quizzes: Array,
+    comments: Array,
     previousId: Number,
     nextId: Number,
 });
 
-const tabs = ['Aperçu', 'Mes notes'];
+const tabs = ['Aperçu', 'Quiz', 'Discussion', 'Mes notes'];
 const tab = ref('Aperçu');
 const showOutline = ref(false);
 const notesKey = computed(() => `notes:${props.lesson.id}`);
@@ -19,6 +21,8 @@ const notes = ref(typeof localStorage !== 'undefined' ? (localStorage.getItem(no
 const saveNotes = () => localStorage.setItem(notesKey.value, notes.value);
 
 const form = useForm({});
+const commentForm = useForm({ body: '' });
+const postComment = () => commentForm.post(route('lessons.comment', props.lesson.id), { preserveScroll: true, onSuccess: () => commentForm.reset() });
 const complete = () => form.post(route('lessons.complete', props.lesson.id), { preserveScroll: false });
 
 const embedUrl = computed(() => {
@@ -124,6 +128,42 @@ const embedUrl = computed(() => {
                                 <FileText v-if="!res.type" class="size-4" aria-hidden="true" /><template v-else>{{ res.type }}</template>
                             </span>
                             <span class="flex flex-col"><b class="font-semibold">{{ res.name }}</b><span class="text-muted">{{ res.size }}</span></span>
+                        </div>
+                    </div>
+                </div>
+                <div v-else-if="tab === 'Quiz'" class="flex flex-col gap-3">
+                    <p class="text-[15px] text-muted">Chaque module se termine par un quiz. Terminez-les tous pour valider le cours.</p>
+                    <p v-if="!quizzes.length" class="card !rounded-2xl p-6 text-muted">Ce cours n’a pas encore de quiz.</p>
+                    <Link
+                        v-for="q in quizzes"
+                        :key="q.id"
+                        :href="route('learn', [course.slug, q.id])"
+                        class="card flex items-center gap-4 !rounded-2xl p-4 text-ink hover:bg-sand-50"
+                    >
+                        <span class="flex size-10 items-center justify-center rounded-xl" :class="q.done ? 'bg-brand-600 text-white' : 'bg-amber-100 text-amber-700'">
+                            <Check v-if="q.done" class="size-5" aria-hidden="true" /><ListChecks v-else class="size-5" aria-hidden="true" />
+                        </span>
+                        <span class="flex flex-1 flex-col"><b class="font-semibold">{{ q.title }}</b><span class="text-sm text-muted">{{ q.module }} · {{ q.duration }}</span></span>
+                        <span class="text-sm font-semibold" :class="q.done ? 'text-brand-600' : 'text-amber-700'">{{ q.done ? 'Réussi' : 'À faire' }}</span>
+                    </Link>
+                </div>
+                <div v-else-if="tab === 'Discussion'" class="flex flex-col gap-4">
+                    <form class="card flex flex-col gap-3 !rounded-2xl p-4" @submit.prevent="postComment">
+                        <label for="comment" class="field-label">Poser une question ou partager une astuce</label>
+                        <textarea id="comment" v-model="commentForm.body" rows="3" maxlength="2000" class="field" required />
+                        <p v-if="commentForm.errors.body" class="field-error">{{ commentForm.errors.body }}</p>
+                        <button type="submit" class="btn-primary self-end" :disabled="commentForm.processing">Publier</button>
+                    </form>
+                    <p v-if="!comments.length" class="flex items-center gap-2 text-[15px] text-muted"><MessageCircle class="size-5" aria-hidden="true" /> Aucun message pour cette leçon.</p>
+                    <div v-for="c in comments" :key="c.id" class="flex gap-3">
+                        <span class="flex size-10 shrink-0 items-center justify-center rounded-full text-sm font-bold" :class="c.is_staff ? 'bg-brand-600 text-white' : 'bg-amber-100 text-amber-700'">{{ c.initials }}</span>
+                        <div class="card flex-1 !rounded-2xl px-4 py-3">
+                            <div class="mb-1 flex flex-wrap items-center gap-2 text-sm">
+                                <b class="font-semibold">{{ c.author }}</b>
+                                <span v-if="c.is_staff" class="rounded-full bg-brand-50 px-2 py-0.5 text-xs font-semibold text-brand-700">Formateur</span>
+                                <span class="text-muted">{{ c.when }}</span>
+                            </div>
+                            <p class="text-[15px] whitespace-pre-line">{{ c.body }}</p>
                         </div>
                     </div>
                 </div>

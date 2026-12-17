@@ -2,8 +2,25 @@
 import BrandLogo from '@/Components/BrandLogo.vue';
 import FlashMessage from '@/Components/FlashMessage.vue';
 import { Link, usePage } from '@inertiajs/vue3';
-import { BookOpen, ExternalLink, LayoutGrid, LogOut, Menu } from 'lucide-vue-next';
-import { ref } from 'vue';
+import {
+    Award,
+    BookMarked,
+    BookOpen,
+    CalendarDays,
+    ClipboardCheck,
+    ExternalLink,
+    FolderTree,
+    GraduationCap,
+    LayoutGrid,
+    LogOut,
+    Menu,
+    MessageSquare,
+    Newspaper,
+    Settings,
+    UserCog,
+    Wallet,
+} from 'lucide-vue-next';
+import { computed, ref } from 'vue';
 
 defineProps({
     title: { type: String, required: true },
@@ -12,20 +29,52 @@ defineProps({
 
 const page = usePage();
 const open = ref(false);
+const isAdmin = computed(() => page.props.auth.user?.is_admin);
 
-const groups = [
-    { label: null, items: [{ label: 'Tableau de bord', href: '/admin', icon: LayoutGrid, exact: true }] },
-    { label: 'Formation', items: [{ label: 'Cours et leçons', href: '/admin/cours', icon: BookOpen }] },
+// « admin: true » : visible seulement par les administrateurs (pas par les formateurs).
+const allGroups = [
+    { label: null, items: [{ label: 'Tableau de bord', href: '/admin', icon: LayoutGrid, exact: true, admin: true }] },
+    {
+        label: 'Formation',
+        items: [
+            { label: 'Cours et leçons', href: '/admin/cours', icon: BookOpen },
+            { label: 'Catégories', href: '/admin/categories', icon: FolderTree, admin: true },
+            { label: 'Devoirs et quiz', href: '/admin/devoirs', icon: ClipboardCheck },
+            { label: 'Certificats', href: '/admin/certificats', icon: Award, admin: true },
+            { label: 'Livres numériques', href: '/admin/livres', icon: BookMarked, admin: true },
+        ],
+    },
+    {
+        label: 'Personnes',
+        items: [
+            { label: 'Apprenants', href: '/admin/apprenants', icon: GraduationCap, admin: true },
+            { label: 'Formateurs et staff', href: '/admin/staff', icon: UserCog, admin: true },
+            { label: 'Messages', href: '/admin/messages', icon: MessageSquare, admin: true },
+        ],
+    },
+    {
+        label: 'Gestion',
+        items: [
+            { label: 'Revenus et commandes', href: '/admin/revenus', icon: Wallet, admin: true },
+            { label: 'Actualités et pages', href: '/admin/pages', icon: Newspaper, admin: true },
+            { label: 'Calendrier', href: '/admin/calendrier', icon: CalendarDays, admin: true },
+            { label: 'Paramètres', href: '/admin/parametres', icon: Settings, admin: true },
+        ],
+    },
 ];
 
+const groups = computed(() => allGroups.map((g) => ({ ...g, items: g.items.filter((i) => isAdmin.value || !i.admin) })).filter((g) => g.items.length));
 const isActive = (item) => (item.exact ? page.url.split('?')[0] === item.href : page.url.startsWith(item.href));
 </script>
 
 <template>
     <div class="flex min-h-screen flex-col bg-[#F4F3EE] lg:flex-row">
-        <aside class="flex-col gap-0.5 bg-brand-900 px-3.5 py-5 lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-[256px] lg:shrink-0" :class="open ? 'flex' : 'hidden'">
-            <Link href="/admin" class="mb-3 px-2"><BrandLogo dark subtitle="Administration" /></Link>
-            <template v-for="group in groups" :key="group.label">
+        <aside
+            class="flex-col gap-0.5 overflow-y-auto bg-brand-900 px-3.5 py-5 lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-[256px] lg:shrink-0"
+            :class="open ? 'flex' : 'hidden'"
+        >
+            <Link :href="isAdmin ? '/admin' : '/admin/cours'" class="mb-3 px-2"><BrandLogo dark :subtitle="isAdmin ? 'Administration' : 'Espace formateur'" /></Link>
+            <template v-for="group in groups" :key="group.label ?? 'main'">
                 <div v-if="group.label" class="px-3 pt-4 pb-1.5 text-xs font-semibold tracking-[.08em] text-[#93A59C] uppercase">{{ group.label }}</div>
                 <Link
                     v-for="item in group.items"
@@ -38,13 +87,14 @@ const isActive = (item) => (item.exact ? page.url.split('?')[0] === item.href : 
                     {{ item.label }}
                 </Link>
             </template>
-            <div class="px-3 pt-4 pb-1.5 text-xs font-semibold tracking-[.08em] text-[#93A59C] uppercase">Site</div>
-            <Link href="/" class="flex items-center gap-3 rounded-[10px] px-3 py-2.5 text-[15px] text-[#C9D3CE] hover:bg-[#1B342A] hover:text-white">
-                <ExternalLink class="size-[18px]" aria-hidden="true" /> Voir le site
-            </Link>
-            <Link href="/deconnexion" method="post" as="button" class="flex items-center gap-3 rounded-[10px] px-3 py-2.5 text-left text-[15px] text-[#C9D3CE] hover:bg-[#1B342A] hover:text-white">
-                <LogOut class="size-[18px]" aria-hidden="true" /> Se déconnecter
-            </Link>
+            <div class="mt-auto flex flex-col gap-0.5 border-t border-[#1F3A2F] pt-3">
+                <Link href="/" class="flex items-center gap-3 rounded-[10px] px-3 py-2.5 text-[15px] text-[#C9D3CE] hover:bg-[#1B342A] hover:text-white">
+                    <ExternalLink class="size-[18px]" aria-hidden="true" /> Voir le site
+                </Link>
+                <Link href="/deconnexion" method="post" as="button" class="flex items-center gap-3 rounded-[10px] px-3 py-2.5 text-left text-[15px] text-[#C9D3CE] hover:bg-[#1B342A] hover:text-white">
+                    <LogOut class="size-[18px]" aria-hidden="true" /> Se déconnecter
+                </Link>
+            </div>
         </aside>
 
         <div class="flex min-w-0 flex-1 flex-col">
@@ -54,7 +104,7 @@ const isActive = (item) => (item.exact ? page.url.split('?')[0] === item.href : 
                         <Menu class="size-5" aria-hidden="true" />
                     </button>
                     <div>
-                        <div class="text-[13px] text-muted">Administration<template v-if="breadcrumb"> / {{ breadcrumb }}</template></div>
+                        <div class="text-[13px] text-muted">{{ isAdmin ? 'Administration' : 'Espace formateur' }}<template v-if="breadcrumb"> / {{ breadcrumb }}</template></div>
                         <h1 class="mt-0.5 text-2xl font-extrabold">{{ title }}</h1>
                     </div>
                 </div>

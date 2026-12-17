@@ -23,6 +23,7 @@ const enroll = () => form.post(route('courses.enroll', props.course.slug));
                     <nav aria-label="Fil d’Ariane" class="text-sm text-[#93A59C]">
                         <Link href="/" class="hover:text-white">Accueil</Link> / <Link href="/cours" class="hover:text-white">Cours</Link> / {{ course.category }}
                     </nav>
+                    <span v-if="course.status !== 'published'" class="self-start rounded-lg bg-amber-300 px-2.5 py-1 text-xs font-semibold text-ink">Aperçu : ce cours n’est pas encore publié</span>
                     <span class="self-start rounded-lg px-2.5 py-1 text-xs font-semibold text-ink" :style="{ background: course.color }">{{ course.category }}</span>
                     <h1 class="text-[32px] leading-tight font-extrabold sm:text-[42px]">{{ course.title }}</h1>
                     <p class="max-w-[640px] text-lg leading-relaxed text-[#C9D3CE]">{{ course.summary }}</p>
@@ -38,7 +39,10 @@ const enroll = () => form.post(route('courses.enroll', props.course.slug));
                     </p>
                 </div>
 
-                <div class="w-full rounded-[20px] bg-white p-6 text-ink shadow-[var(--shadow-card)] md:w-[340px]">
+                <div class="w-full overflow-hidden rounded-[20px] bg-white text-ink shadow-[var(--shadow-card)] md:w-[340px]">
+                    <img v-if="course.cover_url" :src="course.cover_url" :alt="`Illustration du cours ${course.title}`" class="aspect-[16/9] w-full object-cover" />
+                    <div v-else class="aspect-[16/9] w-full" :style="{ background: course.color }" />
+                    <div class="p-6">
                     <div class="font-display text-[28px] font-extrabold text-brand-600">{{ course.price }}</div>
                     <template v-if="enrolled">
                         <div class="mt-4 mb-2 flex justify-between text-sm"><span class="text-muted">Votre progression</span><b>{{ progress }} %</b></div>
@@ -59,6 +63,7 @@ const enroll = () => form.post(route('courses.enroll', props.course.slug));
                             <Award class="size-[18px] text-brand-600" aria-hidden="true" /> Certificat de la Mairie
                         </li>
                     </ul>
+                    </div>
                 </div>
             </div>
         </section>

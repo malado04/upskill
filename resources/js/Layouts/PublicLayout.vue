@@ -7,12 +7,14 @@ import { computed, ref } from 'vue';
 
 const page = usePage();
 const user = computed(() => page.props.auth.user);
+const contact = computed(() => page.props.contact ?? {});
 const open = ref(false);
 
 const nav = [
     { label: 'Accueil', href: '/', match: (url) => url === '/' },
     { label: 'Cours', href: '/cours', match: (url) => url.startsWith('/cours') },
-    { label: 'Comment ça marche', href: '/#fonctionnement', match: () => false },
+    { label: 'Livres numériques', href: '/livres', match: (url) => url.startsWith('/livres') },
+    { label: 'Actualités', href: '/#actus', match: () => false },
     { label: 'Contact', href: '#contact', match: () => false },
 ];
 </script>
@@ -33,9 +35,9 @@ const nav = [
                 </div>
                 <div class="ml-auto hidden items-center gap-2.5 lg:flex">
                     <template v-if="user">
-                        <Link :href="user.is_admin ? '/admin' : '/espace'" class="btn-secondary">
+                        <Link :href="user.home" class="btn-secondary">
                             <span class="flex size-7 items-center justify-center rounded-full bg-amber-100 text-xs font-bold text-amber-700">{{ user.initials }}</span>
-                            {{ user.is_admin ? 'Administration' : 'Mon espace' }}
+                            {{ user.is_admin ? 'Administration' : user.is_staff ? 'Espace formateur' : 'Mon espace' }}
                         </Link>
                     </template>
                     <template v-else>
@@ -53,7 +55,7 @@ const nav = [
                     <Link v-for="item in nav" :key="item.label" :href="item.href" class="rounded-xl px-3 py-3 font-medium hover:bg-sand-100" @click="open = false">{{ item.label }}</Link>
                 </div>
                 <div class="mt-3 flex gap-2.5">
-                    <Link v-if="user" :href="user.is_admin ? '/admin' : '/espace'" class="btn-primary flex-1">Mon espace</Link>
+                    <Link v-if="user" :href="user.home" class="btn-primary flex-1">Mon espace</Link>
                     <template v-else>
                         <Link href="/connexion" class="btn-secondary flex-1">Se connecter</Link>
                         <Link href="/inscription" class="btn-primary flex-1">Créer un compte</Link>
@@ -75,13 +77,21 @@ const nav = [
                 <div class="flex flex-col gap-2.5 text-[15px]">
                     <span class="font-semibold text-white">Plateforme</span>
                     <Link href="/cours" class="hover:text-white">Cours</Link>
+                    <Link href="/livres" class="hover:text-white">Livres numériques</Link>
                     <Link href="/espace" class="hover:text-white">Mon espace</Link>
-                    <Link href="/inscription" class="hover:text-white">Créer un compte</Link>
+                </div>
+                <div class="flex flex-col gap-2.5 text-[15px]">
+                    <span class="font-semibold text-white">Informations</span>
+                    <Link href="/conditions" class="hover:text-white">Conditions d’utilisation</Link>
+                    <Link href="/confidentialite" class="hover:text-white">Confidentialité</Link>
+                    <Link href="/cookies" class="hover:text-white">Cookies</Link>
                 </div>
                 <div class="flex flex-col gap-2.5 text-[15px]">
                     <span class="font-semibold text-white">Contact</span>
-                    <span>Mairie de Pikine Nord</span>
-                    <span>Centre multimédia</span>
+                    <span>{{ contact.address }}</span>
+                    <span>{{ contact.phone }}</span>
+                    <a v-if="contact.email?.includes('@')" :href="`mailto:${contact.email}`" class="hover:text-white">{{ contact.email }}</a>
+                    <span v-else>{{ contact.email }}</span>
                 </div>
             </div>
             <div class="mx-auto max-w-[1240px] border-t border-[#2A3D35] px-6 py-6 text-sm">© {{ new Date().getFullYear() }} Mairie de Pikine Nord</div>

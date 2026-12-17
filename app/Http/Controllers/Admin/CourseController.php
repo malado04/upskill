@@ -10,6 +10,7 @@ use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
@@ -19,10 +20,13 @@ class CourseController extends Controller
 {
     public function index(Request $request): Response
     {
+        $user = $request->user();
         $courses = Course::with(['category:id,name,color', 'instructor:id,name'])
+            ->when(! $user->isAdmin(), fn ($q) => $q->where('instructor_id', $user->id))
             ->withCount(['lessons', 'enrollments'])
             ->when($request->string('q')->toString(), fn ($q, $term) => $q->where('title', 'like', "%{$term}%"))
             ->when($request->string('statut')->toString(), fn ($q, $status) => $q->where('status', $status))
+            ->orderByRaw("case when status = 'pending' then 0 else 1 end")
             ->latest()
             ->paginate(12)
             ->withQueryString();
@@ -38,6 +42,7 @@ class CourseController extends Controller
                     'lessons' => $c->lessons_count,
                     'students' => $c->enrollments_count,
                     'price' => $c->priceLabel(),
+                    'cover_url' => $c->coverUrl(),
                     'status' => $c->status,
                 ]),
                 'total' => $courses->total(),
@@ -55,8 +60,17 @@ class CourseController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $data = $this->validated($request);
+        if (! $request->user()->isAdmin()) {
+            $data['instructor_id'] = $request->user()->id;
+        }
         $data['slug'] = $this->uniqueSlug($data['title']);
+        $data['status'] = $this->allowedStatus($request, $data['status']);
         $data['published_at'] = $data['status'] === 'published' ? now() : null;
+        $cover = $data['cover'] ?? null;
+        unset($data['cover'], $data['remove_cover']);
+        if ($cover) {
+            $data['cover_path'] = $cover->store('covers', 'public');
+        }
 
         $modules = $data['modules'] ?? [];
         unset($data['modules']);
@@ -68,21 +82,31 @@ class CourseController extends Controller
             return $course;
         });
 
-        return redirect()->route('admin.courses.edit', $course)->with('success', 'Cours créé. Ajoutez maintenant ses modules et leçons.');
+        return redirect()->route('admin.courses.edit', $course)->with('success', $this->savedMessage($course, 'Cours créé.'));
     }
 
-    public function edit(Course $course): Response
+    public function edit(Request $request, Course $course): Response
     {
+        abort_unless($request->user()->canManageCourse($course), 403);
+
         $course->load('modules.lessons');
 
         return Inertia::render('Admin/Courses/Form', [
             ...$this->formOptions(),
             'course' => [
-                ...$course->only(['slug', 'title', 'summary', 'description', 'category_id', 'instructor_id', 'level', 'price', 'status', 'has_certificate', 'pass_mark']),
+                ...$course->only(['slug', 'title', 'summary', 'description', 'category_id', 'instructor_id', 'level', 'price', 'status', 'has_certificate', 'has_live_sessions', 'pass_mark']),
+                'cover_url' => $course->coverUrl(),
                 'modules' => $course->modules->map(fn ($m) => [
                     'id' => $m->id,
                     'title' => $m->title,
-                    'lessons' => $m->lessons->map(fn ($l) => ['id' => $l->id, 'title' => $l->title, 'type' => $l->type, 'duration' => $l->duration_minutes]),
+                    'lessons' => $m->lessons->map(fn ($l) => [
+                        'id' => $l->id,
+                        'title' => $l->title,
+                        'type' => $l->type,
+                        'duration' => $l->duration_minutes,
+                        'video_url' => $l->video_url,
+                        'content' => $l->content,
+                    ]),
                 ]),
             ],
         ]);
@@ -90,25 +114,50 @@ class CourseController extends Controller
 
     public function update(Request $request, Course $course): RedirectResponse
     {
+        abort_unless($request->user()->canManageCourse($course), 403);
         $data = $this->validated($request);
+        if (! $request->user()->isAdmin()) {
+            $data['instructor_id'] = $course->instructor_id;
+        }
 
+        $data['status'] = $this->allowedStatus($request, $data['status'], $course);
         if ($data['status'] === 'published' && ! $course->published_at) {
             $data['published_at'] = now();
+        }
+
+        $cover = $data['cover'] ?? null;
+        $removeCover = (bool) ($data['remove_cover'] ?? false);
+        unset($data['cover'], $data['remove_cover']);
+        if (($cover || $removeCover) && $course->cover_path) {
+            Storage::disk('public')->delete($course->cover_path);
+            $data['cover_path'] = null;
+        }
+        if ($cover) {
+            $data['cover_path'] = $cover->store('covers', 'public');
         }
 
         $modules = $data['modules'] ?? [];
         unset($data['modules']);
 
-        DB::transaction(function () use ($course, $data, $modules) {
+        // Le programme n'est remplacé que s'il est envoyé avec le formulaire.
+        $syncModules = $request->has('modules');
+        DB::transaction(function () use ($course, $data, $modules, $syncModules) {
             $course->update($data);
-            $this->syncModules($course, $modules);
+            if ($syncModules) {
+                $this->syncModules($course, $modules);
+            }
         });
 
-        return back()->with('success', 'Cours enregistré.');
+        return back()->with('success', $this->savedMessage($course, 'Cours enregistré.'));
     }
 
-    public function destroy(Course $course): RedirectResponse
+    public function destroy(Request $request, Course $course): RedirectResponse
     {
+        abort_unless($request->user()->canManageCourse($course), 403);
+
+        if ($course->cover_path) {
+            Storage::disk('public')->delete($course->cover_path);
+        }
         $course->delete();
 
         return redirect()->route('admin.courses.index')->with('success', 'Cours supprimé.');
@@ -124,8 +173,11 @@ class CourseController extends Controller
             'instructor_id' => ['nullable', Rule::exists('users', 'id')->whereIn('role', [User::ROLE_ADMIN, User::ROLE_INSTRUCTOR])],
             'level' => ['required', Rule::in(array_keys(Course::LEVELS))],
             'price' => ['required', 'integer', 'min:0', 'max:10000000'],
-            'status' => ['required', 'in:draft,published'],
+            'status' => ['required', Rule::in(array_keys(Course::STATUSES))],
+            'cover' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+            'remove_cover' => ['boolean'],
             'has_certificate' => ['boolean'],
+            'has_live_sessions' => ['boolean'],
             'pass_mark' => ['required', 'integer', 'between:0,100'],
             'modules' => ['array', 'max:50'],
             'modules.*.id' => ['nullable', 'integer'],
@@ -135,6 +187,8 @@ class CourseController extends Controller
             'modules.*.lessons.*.title' => ['required', 'string', 'max:160'],
             'modules.*.lessons.*.type' => ['required', Rule::in(array_keys(Lesson::TYPES))],
             'modules.*.lessons.*.duration' => ['required', 'integer', 'between:1,600'],
+            'modules.*.lessons.*.video_url' => ['nullable', 'url:https', 'max:500'],
+            'modules.*.lessons.*.content' => ['nullable', 'string', 'max:20000'],
         ]);
     }
 
@@ -166,6 +220,8 @@ class CourseController extends Controller
                     'title' => $lessonData['title'],
                     'type' => $lessonData['type'],
                     'duration_minutes' => $lessonData['duration'],
+                    'video_url' => $lessonData['video_url'] ?? null,
+                    'content' => $lessonData['content'] ?? null,
                     'position' => $l + 1,
                 ])->save();
                 $keptLessons[] = $lesson->id;
@@ -176,9 +232,31 @@ class CourseController extends Controller
         $course->modules()->whereNotIn('id', $keptModules)->delete();
     }
 
+    /**
+     * Un formateur ne publie pas lui-même : sa demande de publication passe
+     * « en attente de validation ». Un cours déjà publié le reste.
+     */
+    private function allowedStatus(Request $request, string $status, ?Course $course = null): string
+    {
+        if ($request->user()->isAdmin() || $status !== 'published') {
+            return $status;
+        }
+
+        return $course?->status === 'published' ? 'published' : 'pending';
+    }
+
+    private function savedMessage(Course $course, string $message): string
+    {
+        return $course->status === 'pending'
+            ? $message.' Il sera visible après validation par l’administrateur.'
+            : $message;
+    }
+
     private function formOptions(): array
     {
         return [
+            'canChooseInstructor' => request()->user()->isAdmin(),
+            'canPublish' => request()->user()->isAdmin(),
             'categories' => Category::orderBy('name')->get(['id', 'name']),
             'instructors' => User::whereIn('role', [User::ROLE_ADMIN, User::ROLE_INSTRUCTOR])->orderBy('name')->get(['id', 'name']),
             'levels' => Course::LEVELS,

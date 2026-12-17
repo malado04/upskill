@@ -8,6 +8,8 @@ use App\Models\Lesson;
 use App\Models\User;
 use Database\Seeders\CatalogueSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -40,7 +42,8 @@ class LmsTest extends TestCase
         $this->get('/cours')->assertInertia(fn (Assert $page) => $page->component('Courses/Index')->where('courses.total', 8));
         $this->get('/cours/premiers-secours')->assertNotFound();
         $this->get('/cours?categories[]=numerique')->assertInertia(fn (Assert $page) => $page->where('courses.total', 3));
-        $this->get('/cours?prix=payant')->assertInertia(fn (Assert $page) => $page->where('courses.total', 1));
+        $this->get('/cours?prix[]=payant')->assertInertia(fn (Assert $page) => $page->where('courses.total', 1));
+        $this->get('/cours?format[]=direct')->assertInertia(fn (Assert $page) => $page->where('courses.total', 1));
         $this->get('/cours?q=Excel')->assertInertia(fn (Assert $page) => $page->where('courses.total', 1));
     }
 
@@ -149,5 +152,79 @@ class LmsTest extends TestCase
 
         $this->delete('/admin/cours/jardinage-urbain')->assertRedirect('/admin/cours');
         $this->assertDatabaseMissing('courses', ['slug' => 'jardinage-urbain']);
+    }
+
+    public function test_every_menu_page_renders(): void
+    {
+        foreach (['/livres', '/conditions', '/confidentialite', '/cookies'] as $url) {
+            $this->get($url)->assertOk();
+        }
+
+        $this->actingAs($this->learner());
+        foreach (['/espace/cours', '/espace/devoirs', '/espace/certificats', '/espace/profil', '/espace/livres', '/espace/messages'] as $url) {
+            $this->get($url)->assertOk();
+        }
+
+        $this->actingAs(User::where('role', 'admin')->first());
+        foreach (['/admin', '/admin/cours', '/admin/categories', '/admin/devoirs', '/admin/certificats', '/admin/apprenants', '/admin/staff', '/admin/calendrier', '/admin/livres', '/admin/messages', '/admin/revenus', '/admin/pages', '/admin/parametres'] as $url) {
+            $this->get($url)->assertOk();
+        }
+    }
+
+    public function test_learner_can_submit_an_assignment_and_comment_a_lesson(): void
+    {
+        $user = $this->learner();
+        $assignment = \App\Models\Assignment::where('title', 'Lettre de motivation')->first();
+
+        $this->actingAs($user)->post("/espace/devoirs/{$assignment->id}", ['answer' => 'Ma lettre'])->assertRedirect();
+        $this->assertDatabaseHas('assignment_submissions', ['assignment_id' => $assignment->id, 'user_id' => $user->id]);
+
+        $lesson = Lesson::where('title', 'Word et mise en page')->first();
+        $this->post("/lecons/{$lesson->id}/commentaires", ['body' => 'Merci !'])->assertRedirect();
+        $this->get("/apprendre/initiation-a-linformatique/{$lesson->id}")
+            ->assertInertia(fn (Assert $page) => $page->has('comments', 3)->has('quizzes', 3));
+    }
+
+    public function test_instructor_only_manages_own_courses_and_needs_validation_to_publish(): void
+    {
+        Storage::fake('public');
+        $instructor = User::where('email', 'cheikh.gueye@example.com')->first();
+        $other = Course::where('slug', 'initiation-a-linformatique')->first();
+
+        $this->actingAs($instructor)->get('/admin/cours')
+            ->assertInertia(fn (Assert $page) => $page->where('courses.total', 1));
+        $this->get("/admin/cours/{$other->slug}/edit")->assertForbidden();
+        $this->get('/admin')->assertForbidden();
+        $this->get('/admin/apprenants')->assertForbidden();
+
+        $this->post('/admin/cours', [
+            'title' => 'Tableaux croisés',
+            'summary' => 'Analyser des données.',
+            'category_id' => 1,
+            'instructor_id' => 1,
+            'level' => 'avance',
+            'price' => 0,
+            'status' => 'published',
+            'pass_mark' => 70,
+            'cover' => UploadedFile::fake()->image('cover.jpg', 800, 450),
+            'modules' => [['title' => 'Bases', 'lessons' => [['title' => 'Premier tableau', 'type' => 'video', 'duration' => 10, 'video_url' => 'https://www.youtube.com/watch?v=dQw4w9WgXcQ']]]],
+        ])->assertRedirect();
+
+        $course = Course::where('slug', 'tableaux-croises')->firstOrFail();
+        $this->assertSame('pending', $course->status);
+        $this->assertSame($instructor->id, $course->instructor_id);
+        Storage::disk('public')->assertExists($course->cover_path);
+        $this->assertSame('https://www.youtube.com/watch?v=dQw4w9WgXcQ', $course->lessons()->first()->video_url);
+        $this->get('/cours/tableaux-croises')->assertOk();
+        $this->post('/deconnexion');
+        $this->get('/cours/tableaux-croises')->assertNotFound();
+
+        $admin = User::where('role', 'admin')->first();
+        $this->actingAs($admin)->put('/admin/cours/tableaux-croises', [
+            ...$course->only(['title', 'summary', 'category_id', 'level', 'price', 'pass_mark']),
+            'status' => 'published',
+        ])->assertRedirect();
+        $this->assertSame('published', $course->fresh()->status);
+        $this->assertSame(1, $course->lessons()->count());
     }
 }

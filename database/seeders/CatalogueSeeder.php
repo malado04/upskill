@@ -8,6 +8,7 @@ use App\Models\Category;
 use App\Models\Course;
 use App\Models\Event;
 use App\Models\Lesson;
+use App\Models\LessonComment;
 use App\Models\User;
 use App\Support\CourseProgress;
 use Illuminate\Database\Seeder;
@@ -60,6 +61,7 @@ class CatalogueSeeder extends Seeder
                 'price' => $data['price'] ?? 0,
                 'status' => $data['status'] ?? 'published',
                 'rating' => $data['rating'],
+                'has_live_sessions' => $data['live'] ?? false,
                 'published_at' => ($data['status'] ?? 'published') === 'published' ? now()->subDays(rand(5, 90)) : null,
             ]);
 
@@ -128,6 +130,21 @@ class CatalogueSeeder extends Seeder
         User::where('role', 'student')->where('id', '!=', $learner->id)->take(6)->get()
             ->each(fn (User $u) => AssignmentSubmission::create(['assignment_id' => $letter->id, 'user_id' => $u->id, 'answer' => 'Voir pièce jointe.']));
 
+        // Devoir déjà corrigé, pour la moyenne du tableau de bord.
+        $reading = Assignment::create([
+            'course_id' => $courses['Initiation à l’informatique']->id,
+            'title' => 'Organiser ses dossiers',
+            'instructions' => 'Créez une arborescence de dossiers pour vos documents administratifs.',
+            'due_at' => now()->subDays(6)->setTime(23, 59),
+        ]);
+        AssignmentSubmission::create(['assignment_id' => $reading->id, 'user_id' => $learner->id, 'answer' => 'Capture jointe.', 'grade' => 82, 'graded_at' => now()->subDays(3)]);
+
+        // Fil de discussion sur la leçon en cours.
+        $wordLesson = Lesson::where('title', 'Word et mise en page')->first();
+        $others = User::where('role', 'student')->where('id', '!=', $learner->id)->take(2)->get();
+        LessonComment::create(['lesson_id' => $wordLesson->id, 'user_id' => $others[0]->id, 'body' => 'Comment changer l’interligne de tout le document d’un coup ?', 'created_at' => now()->subDays(2)]);
+        LessonComment::create(['lesson_id' => $wordLesson->id, 'user_id' => $instructors['Awa Diop']->id, 'body' => 'Sélectionnez tout avec Ctrl + A, puis Accueil › Paragraphe › Interligne.', 'created_at' => now()->subDay()]);
+
         Event::create(['title' => 'Classe en direct : Excel', 'kind' => 'live', 'location' => 'En ligne', 'starts_at' => now()->next('Thursday')->setTime(15, 0)]);
         Event::create(['title' => 'Atelier au centre multimédia', 'kind' => 'workshop', 'location' => 'Centre multimédia', 'starts_at' => now()->next('Saturday')->setTime(10, 0)]);
     }
@@ -189,7 +206,7 @@ class CatalogueSeeder extends Seeder
                 ],
             ],
             [
-                'title' => 'Excel pour l’administration', 'category' => 'Agents municipaux', 'instructor' => 'Cheikh Gueye', 'level' => 'intermediaire', 'rating' => 4.6,
+                'title' => 'Excel pour l’administration', 'category' => 'Agents municipaux', 'instructor' => 'Cheikh Gueye', 'level' => 'intermediaire', 'rating' => 4.6, 'live' => true,
                 'summary' => 'Tableaux, formules et suivis pour les services de la commune.',
                 'modules' => [
                     ['Tableaux', [['Saisir et mettre en forme', 25], ['Trier et filtrer', 25], ['Quiz du module 1', 10]]],

@@ -34,7 +34,29 @@ class User extends Authenticatable
 
     public function isAdmin(): bool
     {
+        return $this->role === self::ROLE_ADMIN;
+    }
+
+    /**
+     * Administrateur ou formateur : accès à l'espace de gestion des cours.
+     */
+    public function isStaff(): bool
+    {
         return in_array($this->role, [self::ROLE_ADMIN, self::ROLE_INSTRUCTOR], true);
+    }
+
+    public function canManageCourse(Course $course): bool
+    {
+        return $this->isAdmin() || ($this->role === self::ROLE_INSTRUCTOR && $course->instructor_id === $this->id);
+    }
+
+    public function homeRoute(): string
+    {
+        return match ($this->role) {
+            self::ROLE_ADMIN => route('admin.dashboard'),
+            self::ROLE_INSTRUCTOR => route('admin.courses.index'),
+            default => route('dashboard'),
+        };
     }
 
     public function initials(): string

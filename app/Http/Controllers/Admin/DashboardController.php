@@ -37,7 +37,7 @@ class DashboardController extends Controller
             'period' => $days,
             'kpis' => [
                 ['label' => 'Apprenants inscrits', 'value' => User::where('role', User::ROLE_STUDENT)->count(), 'sub' => '+'.User::where('role', User::ROLE_STUDENT)->where('created_at', '>=', $since)->count().' sur la période'],
-                ['label' => 'Cours publiés', 'value' => Course::published()->count(), 'sub' => Course::where('status', 'draft')->count().' en brouillon'],
+                ['label' => 'Cours publiés', 'value' => Course::published()->count(), 'sub' => Course::where('status', 'pending')->count().' à valider · '.Course::where('status', 'draft')->count().' en brouillon'],
                 ['label' => 'Certificats délivrés', 'value' => Certificate::count(), 'sub' => '+'.Certificate::where('issued_at', '>=', $since)->count().' sur la période'],
                 ['label' => 'Devoirs à corriger', 'value' => AssignmentSubmission::whereNull('graded_at')->count(), 'sub' => 'À traiter'],
             ],

@@ -17,11 +17,13 @@ const form = reactive({
     q: props.filters.q ?? '',
     categories: props.filters.categories ?? [],
     niveau: props.filters.niveau ?? '',
-    prix: props.filters.prix ?? '',
+    prix: props.filters.prix ?? [],
+    format: props.filters.format ?? [],
     tri: props.filters.tri ?? 'populaires',
 });
 
 const showFilters = ref(false);
+const formats = { video: 'Vidéo', certificat: 'Avec certificat', direct: 'Classe en direct' };
 
 const apply = () => {
     const query = Object.fromEntries(Object.entries(form).filter(([, v]) => (Array.isArray(v) ? v.length : v)));
@@ -30,14 +32,15 @@ const apply = () => {
 };
 
 const reset = () => {
-    Object.assign(form, { q: '', categories: [], niveau: '', prix: '', tri: 'populaires' });
+    Object.assign(form, { q: '', categories: [], niveau: '', prix: [], format: [], tri: 'populaires' });
     apply();
 };
 
 const chips = computed(() => [
     ...form.categories.map((slug) => ({ label: props.categories.find((c) => c.slug === slug)?.name ?? slug, remove: () => (form.categories = form.categories.filter((s) => s !== slug)) })),
     ...(form.niveau ? [{ label: props.levels[form.niveau], remove: () => (form.niveau = '') }] : []),
-    ...(form.prix ? [{ label: form.prix === 'gratuit' ? 'Gratuit' : 'Payant', remove: () => (form.prix = '') }] : []),
+    ...form.prix.map((p) => ({ label: p === 'gratuit' ? 'Gratuit' : 'Payant', remove: () => (form.prix = form.prix.filter((x) => x !== p)) })),
+    ...form.format.map((f) => ({ label: formats[f], remove: () => (form.format = form.format.filter((x) => x !== f)) })),
 ]);
 
 const removeChip = (chip) => {
@@ -90,9 +93,14 @@ const removeChip = (chip) => {
                 </fieldset>
                 <fieldset class="flex flex-col gap-1">
                     <legend class="mb-2 text-[13px] font-semibold tracking-[.06em] text-muted uppercase">Prix</legend>
-                    <label class="flex min-h-8 cursor-pointer items-center gap-2.5 text-[15px]"><input v-model="form.prix" type="radio" value="" class="size-[18px] accent-brand-600" @change="apply" /> Tous</label>
-                    <label class="flex min-h-8 cursor-pointer items-center gap-2.5 text-[15px]"><input v-model="form.prix" type="radio" value="gratuit" class="size-[18px] accent-brand-600" @change="apply" /> Gratuit</label>
-                    <label class="flex min-h-8 cursor-pointer items-center gap-2.5 text-[15px]"><input v-model="form.prix" type="radio" value="payant" class="size-[18px] accent-brand-600" @change="apply" /> Payant</label>
+                    <label class="flex min-h-8 cursor-pointer items-center gap-2.5 text-[15px]"><input v-model="form.prix" type="checkbox" value="gratuit" class="size-[18px] accent-brand-600" @change="apply" /> Gratuit</label>
+                    <label class="flex min-h-8 cursor-pointer items-center gap-2.5 text-[15px]"><input v-model="form.prix" type="checkbox" value="payant" class="size-[18px] accent-brand-600" @change="apply" /> Payant</label>
+                </fieldset>
+                <fieldset class="flex flex-col gap-1">
+                    <legend class="mb-2 text-[13px] font-semibold tracking-[.06em] text-muted uppercase">Format</legend>
+                    <label v-for="(label, key) in formats" :key="key" class="flex min-h-8 cursor-pointer items-center gap-2.5 text-[15px]">
+                        <input v-model="form.format" type="checkbox" :value="key" class="size-[18px] accent-brand-600" @change="apply" /> {{ label }}
+                    </label>
                 </fieldset>
             </aside>
 
@@ -109,7 +117,7 @@ const removeChip = (chip) => {
                         <select v-model="form.tri" class="rounded-[10px] border border-sand-400 bg-white px-3.5 py-2.5 text-[15px] text-ink" @change="apply">
                             <option value="populaires">Les plus populaires</option>
                             <option value="recents">Les plus récents</option>
-                            <option value="duree">Les plus courts</option>
+                            <option value="duree">Durée</option>
                         </select>
                     </label>
                 </div>

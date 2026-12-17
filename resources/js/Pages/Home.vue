@@ -15,9 +15,9 @@ const formatNumber = (n) => new Intl.NumberFormat('fr-FR').format(n);
 const formatDate = (iso) => new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
 
 const steps = [
-    { title: 'Créez votre compte', text: 'Inscription en deux minutes avec votre e-mail.' },
+    { title: 'Créez votre compte', text: 'Inscription en deux minutes, depuis votre téléphone ou votre ordinateur.' },
     { title: 'Suivez les leçons', text: 'Vidéos courtes, documents et quiz. Votre progression est enregistrée automatiquement.' },
-    { title: 'Obtenez votre certificat', text: 'Un certificat de la Mairie, à télécharger et à présenter à vos employeurs.' },
+    { title: 'Obtenez votre certificat', text: 'Un certificat signé par la Mairie, à télécharger et à partager avec vos employeurs.' },
 ];
 </script>
 
@@ -107,12 +107,12 @@ const steps = [
             <div class="mb-7 flex flex-wrap items-end justify-between gap-4">
                 <div>
                     <h2 class="mb-2 text-[32px] font-extrabold tracking-[-0.01em] sm:text-4xl">Cours à la une</h2>
-                    <p class="text-[17px] text-muted">Les formations les plus suivies par les habitants.</p>
+                    <p class="text-[17px] text-muted">Les formations les plus suivies ce mois-ci par les habitants.</p>
                 </div>
                 <Link href="/cours" class="text-[15px] font-semibold text-brand-600 hover:text-brand-700">Voir tout le catalogue →</Link>
             </div>
             <div class="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-5.5">
-                <CourseCard v-for="course in featured" :key="course.id" :course="course" />
+                <CourseCard v-for="course in featured" :key="course.id" :course="course" compact />
             </div>
         </section>
 
@@ -129,15 +129,17 @@ const steps = [
             </div>
         </section>
 
-        <section v-if="nextEvent" class="mx-auto max-w-[1240px] px-6 py-20">
+        <section v-if="nextEvent" id="actus" class="mx-auto max-w-[1240px] px-6 py-20">
             <div class="flex flex-wrap items-center justify-between gap-8 rounded-[28px] bg-brand-700 p-8 text-white sm:p-14">
                 <div class="flex flex-[1_1_420px] flex-col gap-3">
-                    <h2 class="text-[28px] leading-tight font-extrabold sm:text-[34px]">{{ nextEvent.title }}</h2>
+                    <h2 class="text-[28px] leading-tight font-extrabold sm:text-[34px]">
+                        Prochaine session en présentiel<template v-if="nextEvent.location"> au {{ nextEvent.location.charAt(0).toLowerCase() + nextEvent.location.slice(1) }}</template>
+                    </h2>
                     <p class="text-[17px] leading-relaxed text-brand-100">
-                        Le {{ formatDate(nextEvent.starts_at) }}<template v-if="nextEvent.location"> · {{ nextEvent.location }}</template>. Places limitées, inscription depuis votre espace.
+                        {{ nextEvent.title }} le {{ formatDate(nextEvent.starts_at) }}. Places limitées, inscription depuis votre espace.
                     </p>
                 </div>
-                <Link href="/inscription" class="btn-accent px-6.5 py-4 text-base font-bold">Je m’inscris</Link>
+                <Link href="/espace" class="btn-accent px-6.5 py-4 text-base font-bold">Je m’inscris</Link>
             </div>
         </section>
     </PublicLayout>

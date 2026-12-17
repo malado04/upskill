@@ -2,18 +2,29 @@
 
 use App\Http\Controllers\Admin\CourseController as AdminCourseController;
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
+use App\Http\Controllers\Admin\ManageController;
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\CertificateController;
 use App\Http\Controllers\CourseController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\LearnController;
+use App\Http\Controllers\LearnerController;
 use Illuminate\Support\Facades\Route;
+use Inertia\Inertia;
 
 // Site public
 Route::get('/', HomeController::class)->name('home');
 Route::get('/cours', [CourseController::class, 'index'])->name('courses.index');
 Route::get('/cours/{course}', [CourseController::class, 'show'])->name('courses.show');
+Route::get('/livres', fn () => Inertia::render('ComingSoon', [
+    'layout' => 'public',
+    'title' => 'Livres numériques',
+    'text' => 'La bibliothèque de livres numériques arrive bientôt. En attendant, découvrez nos cours.',
+]))->name('ebooks');
+foreach (['conditions' => 'Conditions d’utilisation', 'confidentialite' => 'Politique de confidentialité', 'cookies' => 'Politique des cookies'] as $slug => $title) {
+    Route::get("/{$slug}", fn () => Inertia::render('Legal', ['title' => $title]))->name("legal.{$slug}");
+}
 
 // Authentification
 Route::middleware('guest')->group(function () {
@@ -27,17 +38,51 @@ Route::post('/deconnexion', [AuthController::class, 'logout'])->middleware('auth
 // Espace apprenant
 Route::middleware('auth')->group(function () {
     Route::get('/espace', DashboardController::class)->name('dashboard');
+    Route::get('/espace/cours', [LearnerController::class, 'courses'])->name('learner.courses');
+    Route::get('/espace/devoirs', [LearnerController::class, 'assignments'])->name('learner.assignments');
+    Route::post('/espace/devoirs/{assignment}', [LearnerController::class, 'submitAssignment'])->name('learner.assignments.submit');
+    Route::get('/espace/certificats', [LearnerController::class, 'certificates'])->name('learner.certificates');
+    Route::get('/espace/profil', [LearnerController::class, 'profile'])->name('learner.profile');
+    Route::put('/espace/profil', [LearnerController::class, 'updateProfile']);
+    foreach (array_keys(LearnerController::SECTIONS) as $section) {
+        Route::get("/espace/{$section}", [LearnerController::class, 'comingSoon'])->defaults('section', $section)->name("learner.{$section}");
+    }
+
     Route::post('/cours/{course}/inscription', [CourseController::class, 'enroll'])->name('courses.enroll');
     Route::get('/apprendre/{course}/{lesson?}', [LearnController::class, 'show'])->name('learn');
     Route::post('/lecons/{lesson}/terminer', [LearnController::class, 'complete'])->name('lessons.complete');
+    Route::post('/lecons/{lesson}/commentaires', [LearnController::class, 'comment'])->middleware('throttle:20,1')->name('lessons.comment');
     Route::get('/certificats/{certificate}', [CertificateController::class, 'show'])->name('certificates.show');
 });
 
 // Administration
-Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(function () {
-    Route::get('/', AdminDashboardController::class)->name('dashboard');
+// Administrateurs et formateurs : gestion de leurs cours et devoirs
+Route::middleware(['auth', 'admin:staff'])->prefix('admin')->name('admin.')->group(function () {
     Route::resource('cours', AdminCourseController::class)
         ->except('show')
         ->parameters(['cours' => 'course'])
         ->names('courses');
+    Route::get('/devoirs', [ManageController::class, 'assignments'])->name('assignments');
+    Route::put('/rendus/{submission}', [ManageController::class, 'grade'])->name('submissions.grade');
+});
+
+// Administrateurs seulement
+Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(function () {
+    Route::get('/', AdminDashboardController::class)->name('dashboard');
+
+    Route::get('/categories', [ManageController::class, 'categories'])->name('categories');
+    Route::post('/categories', [ManageController::class, 'storeCategory']);
+    Route::put('/categories/{category}', [ManageController::class, 'updateCategory'])->name('categories.update');
+    Route::delete('/categories/{category}', [ManageController::class, 'destroyCategory'])->name('categories.destroy');
+
+    Route::get('/certificats', [ManageController::class, 'certificates'])->name('certificates');
+    Route::get('/apprenants', [ManageController::class, 'students'])->name('students');
+    Route::get('/staff', [ManageController::class, 'staff'])->name('staff');
+    Route::get('/calendrier', [ManageController::class, 'calendar'])->name('calendar');
+    Route::post('/calendrier', [ManageController::class, 'storeEvent']);
+    Route::delete('/calendrier/{event}', [ManageController::class, 'destroyEvent'])->name('calendar.destroy');
+
+    foreach (array_keys(ManageController::SECTIONS) as $section) {
+        Route::get("/{$section}", [ManageController::class, 'comingSoon'])->defaults('section', $section)->name($section);
+    }
 });

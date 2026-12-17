@@ -1,14 +1,16 @@
 <script setup>
 import AdminLayout from '@/Layouts/AdminLayout.vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { ArrowDown, ArrowUp, Eye, Plus, Trash2 } from 'lucide-vue-next';
-import { computed } from 'vue';
+import { ArrowDown, ArrowUp, Eye, ImagePlus, Plus, Trash2, Video } from 'lucide-vue-next';
+import { computed, ref } from 'vue';
 
 const props = defineProps({
     course: { type: Object, default: null },
     categories: Array,
     instructors: Array,
     levels: Object,
+    canChooseInstructor: Boolean,
+    canPublish: Boolean,
 });
 
 const editing = computed(() => !!props.course);
@@ -23,17 +25,44 @@ const form = useForm({
     price: props.course?.price ?? 0,
     status: props.course?.status ?? 'draft',
     has_certificate: props.course?.has_certificate ?? true,
+    has_live_sessions: props.course?.has_live_sessions ?? false,
+    cover: null,
+    remove_cover: false,
     pass_mark: props.course?.pass_mark ?? 70,
-    modules: props.course?.modules ?? [{ id: null, title: 'Introduction', lessons: [{ id: null, title: 'Présentation du cours', type: 'video', duration: 10 }] }],
+    modules: props.course?.modules ?? [{ id: null, title: 'Introduction', lessons: [newLesson('Présentation du cours')] }],
 });
 
+const coverPreview = ref(props.course?.cover_url ?? null);
+const pickCover = (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    form.cover = file;
+    form.remove_cover = false;
+    coverPreview.value = URL.createObjectURL(file);
+};
+const removeCover = () => {
+    form.cover = null;
+    form.remove_cover = true;
+    coverPreview.value = null;
+};
+const openLesson = ref(null);
+
+function newLesson(title = '') {
+    return { id: null, title, type: 'video', duration: 10, video_url: '', content: '' };
+}
+
+// Envoi en multipart (photo du cours) : la mise à jour passe par POST + _method=put.
 const submit = () => {
-    const options = { preserveScroll: true };
-    editing.value ? form.put(`/admin/cours/${props.course.slug}`, options) : form.post('/admin/cours', options);
+    const options = { preserveScroll: true, forceFormData: true, onSuccess: () => (form.cover = null) };
+    if (editing.value) {
+        form.transform((data) => ({ ...data, _method: 'put' })).post(`/admin/cours/${props.course.slug}`, options);
+    } else {
+        form.post('/admin/cours', options);
+    }
 };
 
 const addModule = () => form.modules.push({ id: null, title: '', lessons: [] });
-const addLesson = (m) => m.lessons.push({ id: null, title: '', type: 'video', duration: 10 });
+const addLesson = (m) => m.lessons.push(newLesson());
 const move = (list, i, dir) => {
     const j = i + dir;
     if (j < 0 || j >= list.length) return;
@@ -59,6 +88,24 @@ const err = (key) => form.errors[key];
             <div class="flex min-w-0 flex-[2_1_520px] flex-col gap-5.5">
                 <section class="card flex flex-col gap-5 !rounded-[18px] p-6">
                     <h2 class="text-lg font-bold">Informations</h2>
+                    <div>
+                        <span class="field-label">Photo ou logo du cours</span>
+                        <div class="flex flex-wrap items-center gap-4">
+                            <div class="flex h-28 w-48 items-center justify-center overflow-hidden rounded-2xl border border-sand-300 bg-sand-100">
+                                <img v-if="coverPreview" :src="coverPreview" alt="Aperçu de la photo du cours" class="size-full object-cover" />
+                                <ImagePlus v-else class="size-8 text-muted" aria-hidden="true" />
+                            </div>
+                            <div class="flex flex-col gap-2">
+                                <label class="btn-secondary cursor-pointer">
+                                    {{ coverPreview ? 'Changer l’image' : 'Choisir une image' }}
+                                    <input type="file" accept="image/png,image/jpeg,image/webp" class="sr-only" @change="pickCover" />
+                                </label>
+                                <button v-if="coverPreview" type="button" class="text-left text-sm font-semibold text-[#B3261E] hover:underline" @click="removeCover">Retirer l’image</button>
+                                <span class="text-sm text-muted">JPG, PNG ou WebP, 2 Mo maximum. Format paysage conseillé.</span>
+                            </div>
+                        </div>
+                        <p v-if="err('cover')" class="field-error">{{ err('cover') }}</p>
+                    </div>
                     <div>
                         <label for="title" class="field-label">Titre du cours</label>
                         <input id="title" v-model="form.title" type="text" class="field" required />
@@ -109,6 +156,26 @@ const err = (key) => form.errors[key];
                                 <button type="button" class="flex size-10 items-center justify-center rounded-lg hover:bg-sand-200" aria-label="Monter la leçon" @click="move(m.lessons, li, -1)"><ArrowUp class="size-4" /></button>
                                 <button type="button" class="flex size-10 items-center justify-center rounded-lg hover:bg-sand-200" aria-label="Descendre la leçon" @click="move(m.lessons, li, 1)"><ArrowDown class="size-4" /></button>
                                 <button type="button" class="flex size-10 items-center justify-center rounded-lg text-[#B3261E] hover:bg-[#FBE1D9]" aria-label="Retirer la leçon" @click="m.lessons.splice(li, 1)"><Trash2 class="size-4" /></button>
+                                <button
+                                    type="button"
+                                    class="flex min-h-10 w-full items-center gap-2 rounded-lg px-2 text-sm font-semibold text-brand-600 hover:bg-brand-50"
+                                    :aria-expanded="openLesson === `${mi}-${li}`"
+                                    @click="openLesson = openLesson === `${mi}-${li}` ? null : `${mi}-${li}`"
+                                >
+                                    <Video class="size-4" aria-hidden="true" />
+                                    {{ openLesson === `${mi}-${li}` ? 'Masquer la vidéo et le texte' : l.video_url ? 'Vidéo ajoutée · modifier la vidéo et le texte' : 'Ajouter la vidéo et le texte' }}
+                                </button>
+                                <div v-if="openLesson === `${mi}-${li}`" class="flex w-full flex-col gap-3 px-2 pb-2">
+                                    <div>
+                                        <label :for="`v-${mi}-${li}`" class="field-label">Lien de la vidéo</label>
+                                        <input :id="`v-${mi}-${li}`" v-model="l.video_url" type="url" class="field" placeholder="https://www.youtube.com/watch?v=…" />
+                                        <p v-if="err(`modules.${mi}.lessons.${li}.video_url`)" class="field-error">{{ err(`modules.${mi}.lessons.${li}.video_url`) }}</p>
+                                    </div>
+                                    <div>
+                                        <label :for="`c-${mi}-${li}`" class="field-label">Texte de la leçon</label>
+                                        <textarea :id="`c-${mi}-${li}`" v-model="l.content" rows="4" class="field" />
+                                    </div>
+                                </div>
                             </div>
                             <button type="button" class="self-start py-2 text-sm font-semibold text-brand-600 hover:text-brand-700" @click="addLesson(m)">+ Ajouter une leçon</button>
                         </div>
@@ -123,8 +190,24 @@ const err = (key) => form.errors[key];
                     <fieldset class="flex flex-col gap-2">
                         <legend class="field-label">Statut</legend>
                         <label class="flex items-center gap-2.5 text-[15px]"><input v-model="form.status" type="radio" value="draft" class="size-[18px] accent-brand-600" /> Brouillon</label>
-                        <label class="flex items-center gap-2.5 text-[15px]"><input v-model="form.status" type="radio" value="published" class="size-[18px] accent-brand-600" /> Publié</label>
+                        <template v-if="canPublish">
+                            <label v-if="course?.status === 'pending'" class="flex items-center gap-2.5 text-[15px]">
+                                <input v-model="form.status" type="radio" value="pending" class="size-[18px] accent-brand-600" /> En attente de validation
+                            </label>
+                            <label class="flex items-center gap-2.5 text-[15px]"><input v-model="form.status" type="radio" value="published" class="size-[18px] accent-brand-600" /> Publié</label>
+                        </template>
+                        <template v-else>
+                            <label v-if="course?.status === 'published'" class="flex items-center gap-2.5 text-[15px]">
+                                <input v-model="form.status" type="radio" value="published" class="size-[18px] accent-brand-600" /> Publié
+                            </label>
+                            <label v-else class="flex items-center gap-2.5 text-[15px]">
+                                <input v-model="form.status" type="radio" value="pending" class="size-[18px] accent-brand-600" /> Envoyer pour validation
+                            </label>
+                        </template>
                     </fieldset>
+                    <p v-if="course?.status === 'pending'" class="rounded-xl bg-amber-50 px-3.5 py-2.5 text-sm text-amber-700">
+                        {{ canPublish ? 'Ce cours attend votre validation : choisissez « Publié » pour le mettre en ligne.' : 'Ce cours attend la validation de l’administrateur.' }}
+                    </p>
                     <div>
                         <label for="category" class="field-label">Catégorie</label>
                         <select id="category" v-model="form.category_id" class="field">
@@ -132,7 +215,7 @@ const err = (key) => form.errors[key];
                         </select>
                         <p v-if="err('category_id')" class="field-error">{{ err('category_id') }}</p>
                     </div>
-                    <div>
+                    <div v-if="canChooseInstructor">
                         <label for="instructor" class="field-label">Formateur</label>
                         <select id="instructor" v-model="form.instructor_id" class="field">
                             <option value="">Aucun</option>
@@ -151,6 +234,7 @@ const err = (key) => form.errors[key];
                         <p v-if="err('price')" class="field-error">{{ err('price') }}</p>
                     </div>
                     <label class="flex items-center gap-2.5 text-[15px]"><input v-model="form.has_certificate" type="checkbox" class="size-[18px] accent-brand-600" /> Délivrer un certificat</label>
+                    <label class="flex items-center gap-2.5 text-[15px]"><input v-model="form.has_live_sessions" type="checkbox" class="size-[18px] accent-brand-600" /> Avec classes en direct</label>
                 </section>
                 <button v-if="editing" type="button" class="btn self-start text-[#B3261E] hover:bg-[#FBE1D9]" @click="destroy"><Trash2 class="size-4" aria-hidden="true" /> Supprimer ce cours</button>
             </div>

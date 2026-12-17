@@ -1,5 +1,6 @@
 <script setup>
 import Pagination from '@/Components/Pagination.vue';
+import StatusBadge from '@/Components/StatusBadge.vue';
 import AdminLayout from '@/Layouts/AdminLayout.vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import { Plus, Search } from 'lucide-vue-next';
@@ -11,8 +12,8 @@ const apply = () => router.get('/admin/cours', Object.fromEntries(Object.entries
 </script>
 
 <template>
-    <Head title="Cours et leçons" />
-    <AdminLayout title="Cours et leçons" breadcrumb="Formation">
+    <Head :title="$page.props.auth.user.is_admin ? 'Cours et leçons' : 'Mes cours'" />
+    <AdminLayout :title="$page.props.auth.user.is_admin ? 'Cours et leçons' : 'Mes cours'" breadcrumb="Formation">
         <template #actions>
             <Link href="/admin/cours/create" class="btn-primary"><Plus class="size-4" aria-hidden="true" /> Nouveau cours</Link>
         </template>
@@ -27,6 +28,7 @@ const apply = () => router.get('/admin/cours', Object.fromEntries(Object.entries
             <select id="statut" v-model="form.statut" class="rounded-xl border border-sand-400 bg-white px-3.5 py-2.5 text-[15px]" @change="apply">
                 <option value="">Tous les statuts</option>
                 <option value="published">Publiés</option>
+                <option value="pending">À valider</option>
                 <option value="draft">Brouillons</option>
             </select>
         </form>
@@ -50,7 +52,10 @@ const apply = () => router.get('/admin/cours', Object.fromEntries(Object.entries
                         <tr v-if="!courses.data.length"><td colspan="8" class="px-4 py-10 text-center text-muted">Aucun cours trouvé.</td></tr>
                         <tr v-for="c in courses.data" :key="c.slug" class="border-t border-sand-200">
                             <th scope="row" class="px-4 py-3.5 font-semibold">
-                                <span class="flex items-center gap-3"><span class="size-8 shrink-0 rounded-lg" :style="{ background: c.color }" />{{ c.title }}</span>
+                                <span class="flex items-center gap-3">
+                                    <img v-if="c.cover_url" :src="c.cover_url" alt="" class="size-8 shrink-0 rounded-lg object-cover" />
+                                    <span v-else class="size-8 shrink-0 rounded-lg" :style="{ background: c.color }" />{{ c.title }}
+                                </span>
                             </th>
                             <td class="px-4 py-3.5">{{ c.category }}</td>
                             <td class="px-4 py-3.5">{{ c.instructor ?? '—' }}</td>
@@ -58,9 +63,7 @@ const apply = () => router.get('/admin/cours', Object.fromEntries(Object.entries
                             <td class="px-4 py-3.5">{{ c.students }}</td>
                             <td class="px-4 py-3.5">{{ c.price }}</td>
                             <td class="px-4 py-3.5">
-                                <span class="rounded-full px-2.5 py-1 text-xs font-semibold" :class="c.status === 'published' ? 'bg-brand-50 text-brand-700' : 'bg-sand-200 text-muted'">
-                                    {{ c.status === 'published' ? 'Publié' : 'Brouillon' }}
-                                </span>
+                                <StatusBadge :status="c.status" />
                             </td>
                             <td class="px-4 py-3.5 text-right"><Link :href="`/admin/cours/${c.slug}/edit`" class="font-semibold text-brand-600 hover:text-brand-700">Modifier</Link></td>
                         </tr>

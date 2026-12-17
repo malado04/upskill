@@ -32,7 +32,7 @@ class AuthController extends Controller
 
         $request->session()->regenerate();
 
-        return redirect()->intended(Auth::user()->isAdmin() ? route('admin.dashboard') : route('dashboard'));
+        return redirect()->intended(Auth::user()->homeRoute());
     }
 
     public function showRegister(): Response

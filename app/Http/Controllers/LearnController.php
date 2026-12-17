@@ -72,6 +72,21 @@ class LearnController extends Controller
                 'duration' => $lesson->duration_minutes.' min',
                 'done' => $done->contains($lesson->id),
             ],
+            'quizzes' => $lessons->where('type', 'quiz')->values()->map(fn ($l) => [
+                'id' => $l->id,
+                'title' => $l->title,
+                'module' => $course->modules->firstWhere('id', $l->course_module_id)?->title,
+                'duration' => $l->duration_minutes.' min',
+                'done' => $done->contains($l->id),
+            ]),
+            'comments' => $lesson->comments()->with('user:id,name,role')->take(50)->get()->map(fn ($c) => [
+                'id' => $c->id,
+                'body' => $c->body,
+                'author' => $c->user->name,
+                'initials' => $c->user->initials(),
+                'is_staff' => $c->user->isStaff(),
+                'when' => $c->created_at->locale('fr')->diffForHumans(),
+            ]),
             'previousId' => $index > 0 ? $lessons[$index - 1]->id : null,
             'nextId' => $lessons[$index + 1]->id ?? null,
         ]);
@@ -95,5 +110,16 @@ class LearnController extends Controller
         return $next
             ? redirect()->route('learn', [$course, $next])
             : redirect()->route('learn', [$course, $lesson])->with('success', 'Leçon terminée.');
+    }
+
+    public function comment(Request $request, Lesson $lesson): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user->canManageCourse($lesson->module->course) || $user->enrollments()->where('course_id', $lesson->module->course_id)->exists(), 403);
+
+        $data = $request->validate(['body' => ['required', 'string', 'max:2000']]);
+        $lesson->comments()->create([...$data, 'user_id' => $user->id]);
+
+        return back()->with('success', 'Message publié.');
     }
 }

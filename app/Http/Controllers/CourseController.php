@@ -20,7 +20,10 @@ class CourseController extends Controller
             'categories' => ['nullable', 'array'],
             'categories.*' => ['string', 'max:100'],
             'niveau' => ['nullable', 'in:debutant,intermediaire,avance,tous'],
-            'prix' => ['nullable', 'in:gratuit,payant'],
+            'prix' => ['nullable', 'array'],
+            'prix.*' => ['in:gratuit,payant'],
+            'format' => ['nullable', 'array'],
+            'format.*' => ['in:video,certificat,direct'],
             'tri' => ['nullable', 'in:populaires,recents,duree'],
         ]);
 
@@ -35,8 +38,12 @@ class CourseController extends Controller
             })
             ->when($filters['categories'] ?? null, fn ($q, $slugs) => $q->whereHas('category', fn ($c) => $c->whereIn('slug', $slugs)))
             ->when($filters['niveau'] ?? null, fn ($q, $level) => $q->where('level', $level))
-            ->when(($filters['prix'] ?? null) === 'gratuit', fn ($q) => $q->where('price', 0))
-            ->when(($filters['prix'] ?? null) === 'payant', fn ($q) => $q->where('price', '>', 0));
+            ->when(count($filters['prix'] ?? []) === 1, fn ($q) => in_array('gratuit', $filters['prix'], true)
+                ? $q->where('price', 0)
+                : $q->where('price', '>', 0))
+            ->when(in_array('video', $filters['format'] ?? [], true), fn ($q) => $q->whereHas('lessons', fn ($l) => $l->where('type', 'video')))
+            ->when(in_array('certificat', $filters['format'] ?? [], true), fn ($q) => $q->where('has_certificate', true))
+            ->when(in_array('direct', $filters['format'] ?? [], true), fn ($q) => $q->where('has_live_sessions', true));
 
         match ($filters['tri'] ?? 'populaires') {
             'recents' => $query->latest('published_at'),
@@ -62,7 +69,7 @@ class CourseController extends Controller
 
     public function show(Request $request, Course $course): Response
     {
-        abort_unless($course->status === 'published' || $request->user()?->isAdmin(), 404);
+        abort_unless($course->status === 'published' || $request->user()?->canManageCourse($course), 404);
 
         $course->load(['category', 'instructor', 'modules.lessons:id,course_module_id,title,type,duration_minutes,position'])
             ->loadCount(['lessons', 'enrollments'])
@@ -75,6 +82,7 @@ class CourseController extends Controller
             'course' => [
                 ...$course->toCard(),
                 'description' => $course->description,
+                'status' => $course->status,
                 'has_certificate' => $course->has_certificate,
                 'pass_mark' => $course->pass_mark,
                 'students' => $course->enrollments_count,

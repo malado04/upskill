@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\Assignment;
 use App\Models\Certificate;
 use App\Models\Course;
 use App\Models\Enrollment;
@@ -78,5 +79,21 @@ class CourseProgress
             ['user_id' => $user->id, 'course_id' => $course->id],
             ['code' => Certificate::newCode(), 'issued_at' => now()],
         );
+    }
+
+    /**
+     * Devoirs à venir, non rendus, des cours suivis par l'apprenant.
+     */
+    public static function pendingAssignmentsQuery(User $user)
+    {
+        return Assignment::query()
+            ->whereIn('course_id', $user->enrollments()->select('course_id'))
+            ->where('due_at', '>=', now())
+            ->whereDoesntHave('submissions', fn ($q) => $q->where('user_id', $user->id));
+    }
+
+    public static function pendingAssignmentsCount(User $user): int
+    {
+        return self::pendingAssignmentsQuery($user)->count();
     }
 }

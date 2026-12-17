@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Support\CourseProgress;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -38,6 +39,8 @@ class HandleInertiaRequests extends Middleware
         return [
             ...parent::share($request),
             'appName' => config('app.name'),
+            'contact' => config('lms.contact'),
+            'pendingAssignments' => fn () => $request->user() ? CourseProgress::pendingAssignmentsCount($request->user()) : 0,
             'auth' => [
                 'user' => $request->user() ? [
                     'id' => $request->user()->id,
@@ -47,6 +50,8 @@ class HandleInertiaRequests extends Middleware
                     'email' => $request->user()->email,
                     'role' => $request->user()->role,
                     'is_admin' => $request->user()->isAdmin(),
+                    'is_staff' => $request->user()->isStaff(),
+                    'home' => $request->user()->homeRoute(),
                 ] : null,
             ],
             'flash' => [

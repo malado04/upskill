@@ -11,7 +11,7 @@ class CertificateController extends Controller
 {
     public function show(Request $request, Certificate $certificate): Response
     {
-        abort_unless($certificate->user_id === $request->user()->id || $request->user()->isAdmin(), 403);
+        abort_unless($certificate->user_id === $request->user()->id || $request->user()->canManageCourse($certificate->course), 403);
 
         $certificate->load(['user', 'course.instructor']);
 

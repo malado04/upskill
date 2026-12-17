@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
+use Illuminate\Support\Facades\Storage;
 
 class Course extends Model
 {
@@ -21,15 +22,22 @@ class Course extends Model
         'tous' => 'Tous niveaux',
     ];
 
+    public const STATUSES = [
+        'draft' => 'Brouillon',
+        'pending' => 'En attente de validation',
+        'published' => 'Publié',
+    ];
+
     protected $fillable = [
         'category_id', 'instructor_id', 'title', 'slug', 'summary', 'description', 'level',
-        'price', 'status', 'has_certificate', 'pass_mark', 'rating', 'cover_path', 'published_at',
+        'price', 'status', 'has_certificate', 'has_live_sessions', 'pass_mark', 'rating', 'cover_path', 'published_at',
     ];
 
     protected function casts(): array
     {
         return [
             'has_certificate' => 'boolean',
+            'has_live_sessions' => 'boolean',
             'price' => 'integer',
             'rating' => 'float',
             'published_at' => 'datetime',
@@ -88,6 +96,11 @@ class Course extends Model
         return $this->hasMany(Certificate::class);
     }
 
+    public function coverUrl(): ?string
+    {
+        return $this->cover_path ? Storage::disk('public')->url($this->cover_path) : null;
+    }
+
     public function levelLabel(): string
     {
         return self::LEVELS[$this->level] ?? $this->level;
@@ -112,6 +125,7 @@ class Course extends Model
             'summary' => $this->summary,
             'category' => $this->category?->name,
             'color' => $this->category?->color ?? '#8FC7AE',
+            'cover_url' => $this->coverUrl(),
             'instructor' => $this->instructor?->name,
             'instructor_initials' => $this->instructor?->initials(),
             'lessons_count' => (int) ($this->lessons_count ?? $this->lessons()->count()),

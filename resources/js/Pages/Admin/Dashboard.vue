@@ -1,4 +1,5 @@
 <script setup>
+import StatusBadge from '@/Components/StatusBadge.vue';
 import AdminLayout from '@/Layouts/AdminLayout.vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import { Plus } from 'lucide-vue-next';
@@ -53,7 +54,7 @@ const changePeriod = (e) => router.get('/admin', { jours: e.target.value }, { pr
                 </div>
             </section>
             <section class="card flex min-w-0 flex-[1_1_280px] flex-col gap-3.5 !rounded-[18px] p-5.5">
-                <h2 class="text-lg font-bold">Inscriptions par catégorie</h2>
+                <h2 class="text-lg font-bold">Apprenants par catégorie</h2>
                 <div v-for="c in categories" :key="c.name" class="flex flex-col gap-1.5 text-sm">
                     <div class="flex justify-between"><span>{{ c.name }}</span><b class="font-semibold">{{ c.percent }} %</b></div>
                     <div class="h-2 rounded-full bg-sand-200"><div class="h-2 rounded-full bg-brand-600" :style="{ width: `${c.percent}%` }" /></div>
@@ -85,9 +86,7 @@ const changePeriod = (e) => router.get('/admin', { jours: e.target.value }, { pr
                             <td class="px-4 py-3.5">{{ c.students }}</td>
                             <td class="px-4 py-3.5">{{ c.success }}</td>
                             <td class="px-4 py-3.5">
-                                <span class="rounded-full px-2.5 py-1 text-xs font-semibold" :class="c.status === 'published' ? 'bg-brand-50 text-brand-700' : 'bg-sand-200 text-muted'">
-                                    {{ c.status === 'published' ? 'Publié' : 'Brouillon' }}
-                                </span>
+                                <StatusBadge :status="c.status" />
                             </td>
                             <td class="px-4 py-3.5"><Link :href="`/admin/cours/${c.slug}/edit`" class="font-semibold text-brand-600 hover:text-brand-700">Modifier</Link></td>
                         </tr>

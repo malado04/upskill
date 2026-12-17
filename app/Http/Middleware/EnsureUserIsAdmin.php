@@ -8,9 +8,13 @@ use Symfony\Component\HttpFoundation\Response;
 
 class EnsureUserIsAdmin
 {
-    public function handle(Request $request, Closure $next): Response
+    /**
+     * « admin » : administrateurs seulement. « admin:staff » : administrateurs et formateurs.
+     */
+    public function handle(Request $request, Closure $next, ?string $level = null): Response
     {
-        abort_unless($request->user()?->isAdmin(), 403);
+        $user = $request->user();
+        abort_unless($level === 'staff' ? $user?->isStaff() : $user?->isAdmin(), 403);
 
         return $next($request);
     }
