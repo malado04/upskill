@@ -34,6 +34,14 @@ class DashboardController extends Controller
                 ['label' => 'Certificats', 'value' => (string) $user->certificates()->count(), 'sub' => $next ? 'Prochain : '.$next['title'] : 'Continuez vos cours'],
             ],
             'current' => $current,
+            'profile' => [
+                'complete' => $user->hasLearningProfile(),
+                'goal' => $user->goal,
+                'level' => $user->educationLevel?->name,
+            ],
+            'recommended' => \App\Support\Recommendations::courses($user),
+            'paths' => \App\Support\Recommendations::followed($user),
+            'suggestedPaths' => \App\Support\Recommendations::paths($user, 2),
             'courses' => $inProgress->take(4),
             'assignments' => CourseProgress::pendingAssignmentsQuery($user)->with('course:id,title')->orderBy('due_at')->take(3)->get()->map(fn ($a) => [
                 'id' => $a->id,

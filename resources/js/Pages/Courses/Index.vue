@@ -10,16 +10,16 @@ const props = defineProps({
     courses: Object,
     categories: Array,
     levels: Object,
-    cycles: Array,
+    educationLevels: Array,
     filters: Object,
 });
 
 const form = reactive({
     q: props.filters.q ?? '',
-    cycle: props.filters.cycle ?? '',
-    classe: props.filters.classe ?? '',
-    categories: props.filters.categories ?? [],
     niveau: props.filters.niveau ?? '',
+    nature: props.filters.nature ?? '',
+    categories: props.filters.categories ?? [],
+    difficulte: props.filters.difficulte ?? '',
     prix: props.filters.prix ?? [],
     format: props.filters.format ?? [],
     tri: props.filters.tri ?? 'populaires',
@@ -35,21 +35,20 @@ const apply = () => {
 };
 
 const reset = () => {
-    Object.assign(form, { q: '', cycle: '', classe: '', categories: [], niveau: '', prix: [], format: [], tri: 'populaires' });
+    Object.assign(form, { q: '', niveau: '', nature: '', categories: [], difficulte: '', prix: [], format: [], tri: 'populaires' });
     apply();
 };
 
-const currentCycle = computed(() => props.cycles.find((c) => c.slug === form.cycle));
-const pickCycle = (slug) => {
-    form.cycle = form.cycle === slug ? '' : slug;
-    form.classe = '';
+const pickLevel = (slug) => {
+    form.niveau = form.niveau === slug ? '' : slug;
     apply();
 };
+const natures = { td: 'Avec TD', tp: 'Avec TP' };
 
 const chips = computed(() => [
-    ...(form.classe ? [{ label: currentCycle.value?.grades.find((g) => g.slug === form.classe)?.name ?? form.classe, remove: () => (form.classe = '') }] : []),
+    ...(form.nature ? [{ label: natures[form.nature], remove: () => (form.nature = '') }] : []),
     ...form.categories.map((slug) => ({ label: props.categories.find((c) => c.slug === slug)?.name ?? slug, remove: () => (form.categories = form.categories.filter((s) => s !== slug)) })),
-    ...(form.niveau ? [{ label: props.levels[form.niveau], remove: () => (form.niveau = '') }] : []),
+    ...(form.difficulte ? [{ label: props.levels[form.difficulte], remove: () => (form.difficulte = '') }] : []),
     ...form.prix.map((p) => ({ label: p === 'gratuit' ? 'Gratuit' : 'Payant', remove: () => (form.prix = form.prix.filter((x) => x !== p)) })),
     ...form.format.map((f) => ({ label: formats[f], remove: () => (form.format = form.format.filter((x) => x !== f)) })),
 ]);
@@ -66,12 +65,12 @@ const removeChip = (chip) => {
         <section class="bg-brand-600 text-white">
             <div class="mx-auto flex max-w-[1240px] flex-col gap-4.5 px-6 pt-12 pb-14">
                 <nav aria-label="Fil d’Ariane" class="text-sm text-brand-100"><Link href="/" class="hover:text-white">Accueil</Link> / Cours</nav>
-                <h1 class="text-[34px] font-extrabold tracking-[-0.02em] sm:text-[44px]">Catalogue des formations</h1>
-                <p class="max-w-[620px] text-lg leading-relaxed text-[#DDEFE5]">Trouvez la formation qui vous correspond. La plupart des cours sont gratuits pour les habitants de la commune.</p>
+                <h1 class="text-[34px] font-extrabold tracking-[-0.02em] sm:text-[44px]">Catalogue des cours</h1>
+                <p class="max-w-[620px] text-lg leading-relaxed text-[#DDEFE5]">Cours, TD, TP, QCM et examens, du préscolaire à l’université et en formation professionnelle.</p>
                 <form class="mt-2 flex max-w-[640px] items-center gap-3 rounded-2xl bg-white py-1.5 pr-1.5 pl-4.5" role="search" @submit.prevent="apply">
                     <Search class="size-5 shrink-0 text-muted" aria-hidden="true" />
                     <label for="q" class="sr-only">Rechercher un cours</label>
-                    <input id="q" v-model="form.q" type="search" placeholder="Cours, catégorie, classe, formateur…" class="min-w-0 flex-1 py-2.5 text-base text-ink outline-none" />
+                    <input id="q" v-model="form.q" type="search" placeholder="Cours, matière, niveau, formateur…" class="min-w-0 flex-1 py-2.5 text-base text-ink outline-none" />
                     <button type="submit" class="btn bg-brand-900 text-white hover:bg-black">Rechercher</button>
                 </form>
             </div>
@@ -86,13 +85,6 @@ const removeChip = (chip) => {
                     <h2 class="text-[17px] font-bold">Filtres</h2>
                     <button type="button" class="py-2 text-sm font-semibold text-brand-600 hover:text-brand-700" @click="reset">Réinitialiser</button>
                 </div>
-                <div v-if="currentCycle">
-                    <label for="classe" class="mb-2 block text-[13px] font-semibold tracking-[.06em] text-muted uppercase">Classe · {{ currentCycle.name }}</label>
-                    <select id="classe" v-model="form.classe" class="field !py-2.5" @change="apply">
-                        <option value="">Toutes les classes</option>
-                        <option v-for="g in currentCycle.grades" :key="g.slug" :value="g.slug">{{ g.name }}</option>
-                    </select>
-                </div>
                 <fieldset class="flex flex-col gap-1">
                     <legend class="mb-2 text-[13px] font-semibold tracking-[.06em] text-muted uppercase">Matière</legend>
                     <label v-for="cat in categories" :key="cat.slug" class="flex min-h-8 cursor-pointer items-center gap-2.5 text-[15px]">
@@ -102,12 +94,12 @@ const removeChip = (chip) => {
                     </label>
                 </fieldset>
                 <fieldset class="flex flex-col gap-1">
-                    <legend class="mb-2 text-[13px] font-semibold tracking-[.06em] text-muted uppercase">Niveau</legend>
+                    <legend class="mb-2 text-[13px] font-semibold tracking-[.06em] text-muted uppercase">Difficulté</legend>
                     <label class="flex min-h-8 cursor-pointer items-center gap-2.5 text-[15px]">
-                        <input v-model="form.niveau" type="radio" value="" class="size-[18px] accent-brand-600" @change="apply" /> Tous niveaux
+                        <input v-model="form.difficulte" type="radio" value="" class="size-[18px] accent-brand-600" @change="apply" /> Toutes
                     </label>
                     <label v-for="(label, key) in levels" v-show="key !== 'tous'" :key="key" class="flex min-h-8 cursor-pointer items-center gap-2.5 text-[15px]">
-                        <input v-model="form.niveau" type="radio" :value="key" class="size-[18px] accent-brand-600" @change="apply" /> {{ label }}
+                        <input v-model="form.difficulte" type="radio" :value="key" class="size-[18px] accent-brand-600" @change="apply" /> {{ label }}
                     </label>
                 </fieldset>
                 <fieldset class="flex flex-col gap-1">
@@ -120,22 +112,25 @@ const removeChip = (chip) => {
                     <label v-for="(label, key) in formats" :key="key" class="flex min-h-8 cursor-pointer items-center gap-2.5 text-[15px]">
                         <input v-model="form.format" type="checkbox" :value="key" class="size-[18px] accent-brand-600" @change="apply" /> {{ label }}
                     </label>
+                    <label v-for="(label, key) in natures" :key="key" class="flex min-h-8 cursor-pointer items-center gap-2.5 text-[15px]">
+                        <input type="checkbox" :checked="form.nature === key" class="size-[18px] accent-brand-600" @change="form.nature = form.nature === key ? '' : key; apply()" /> {{ label }}
+                    </label>
                 </fieldset>
             </aside>
 
             <div class="flex min-w-0 flex-1 flex-col gap-5.5">
-                <nav aria-label="Cycles d’enseignement" class="flex flex-wrap gap-2">
-                    <button type="button" class="min-h-11 rounded-full border px-4 text-sm font-semibold" :class="!form.cycle ? 'border-brand-600 bg-brand-600 text-white' : 'border-sand-300 bg-white hover:bg-sand-100'" :aria-pressed="!form.cycle" @click="pickCycle('')">
-                        Tous les cycles
+                <nav aria-label="Niveaux" class="flex flex-wrap gap-2">
+                    <button type="button" class="min-h-11 rounded-full border px-4 text-sm font-semibold" :class="!form.niveau ? 'border-brand-600 bg-brand-600 text-white' : 'border-sand-300 bg-white hover:bg-sand-100'" :aria-pressed="!form.niveau" @click="pickLevel('')">
+                        Tous les niveaux
                     </button>
                     <button
-                        v-for="c in cycles"
+                        v-for="c in educationLevels"
                         :key="c.slug"
                         type="button"
                         class="flex min-h-11 items-center gap-2 rounded-full border px-4 text-sm font-semibold"
-                        :class="form.cycle === c.slug ? 'border-brand-600 bg-brand-600 text-white' : 'border-sand-300 bg-white hover:bg-sand-100'"
-                        :aria-pressed="form.cycle === c.slug"
-                        @click="pickCycle(c.slug)"
+                        :class="form.niveau === c.slug ? 'border-brand-600 bg-brand-600 text-white' : 'border-sand-300 bg-white hover:bg-sand-100'"
+                        :aria-pressed="form.niveau === c.slug"
+                        @click="pickLevel(c.slug)"
                     >
                         <span class="size-2.5 rounded-full" :style="{ background: c.color }" aria-hidden="true" />
                         {{ c.name }} <span class="font-normal opacity-75">{{ c.courses_count }}</span>

@@ -41,6 +41,16 @@ class HandleInertiaRequests extends Middleware
             'appName' => config('app.name'),
             'contact' => config('lms.contact'),
             'pendingAssignments' => fn () => $request->user() ? CourseProgress::pendingAssignmentsCount($request->user()) : 0,
+            'pendingExams' => function () use ($request) {
+                $user = $request->user();
+                if (! $user?->isStaff()) {
+                    return 0;
+                }
+
+                return \App\Models\QuizAttempt::where('status', 'pending')
+                    ->when(! $user->isAdmin(), fn ($q) => $q->whereHas('lesson.module.course', fn ($c) => $c->where('instructor_id', $user->id)))
+                    ->count();
+            },
             'auth' => [
                 'user' => $request->user() ? [
                     'id' => $request->user()->id,

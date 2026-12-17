@@ -9,6 +9,7 @@ import {
     CalendarDays,
     ClipboardCheck,
     ExternalLink,
+    FileCheck,
     FolderTree,
     GraduationCap,
     LayoutGrid,
@@ -17,6 +18,7 @@ import {
     MessageSquare,
     Newspaper,
     School,
+    Route,
     Settings,
     UserCog,
     Wallet,
@@ -33,15 +35,18 @@ const open = ref(false);
 const isAdmin = computed(() => page.props.auth.user?.is_admin);
 
 // « admin: true » : visible seulement par les administrateurs (pas par les formateurs).
-const allGroups = [
+const pendingExams = computed(() => page.props.pendingExams ?? 0);
+const allGroups = computed(() => [
     { label: null, items: [{ label: 'Tableau de bord', href: '/admin', icon: LayoutGrid, exact: true, admin: true }] },
     {
         label: 'Formation',
         items: [
             { label: 'Cours et leçons', href: '/admin/cours', icon: BookOpen },
-            { label: 'Niveaux et classes', href: '/admin/niveaux', icon: School, admin: true },
+            { label: 'Parcours', href: '/admin/parcours', icon: Route, admin: true },
+            { label: 'Niveaux', href: '/admin/niveaux', icon: School, admin: true },
             { label: 'Catégories et matières', href: '/admin/categories', icon: FolderTree, admin: true },
-            { label: 'Devoirs et quiz', href: '/admin/devoirs', icon: ClipboardCheck },
+            { label: 'Examens à corriger', href: '/admin/examens', icon: FileCheck, badge: pendingExams.value },
+            { label: 'Devoirs', href: '/admin/devoirs', icon: ClipboardCheck },
             { label: 'Certificats', href: '/admin/certificats', icon: Award, admin: true },
             { label: 'Livres numériques', href: '/admin/livres', icon: BookMarked, admin: true },
         ],
@@ -63,9 +68,9 @@ const allGroups = [
             { label: 'Paramètres', href: '/admin/parametres', icon: Settings, admin: true },
         ],
     },
-];
+]);
 
-const groups = computed(() => allGroups.map((g) => ({ ...g, items: g.items.filter((i) => isAdmin.value || !i.admin) })).filter((g) => g.items.length));
+const groups = computed(() => allGroups.value.map((g) => ({ ...g, items: g.items.filter((i) => isAdmin.value || !i.admin) })).filter((g) => g.items.length));
 const isActive = (item) => (item.exact ? page.url.split('?')[0] === item.href : page.url.startsWith(item.href));
 </script>
 
@@ -87,6 +92,7 @@ const isActive = (item) => (item.exact ? page.url.split('?')[0] === item.href : 
                 >
                     <component :is="item.icon" class="size-[18px]" aria-hidden="true" />
                     {{ item.label }}
+                    <span v-if="item.badge" class="ml-auto rounded-full bg-amber-500 px-2 py-0.5 text-xs font-bold text-ink">{{ item.badge }}</span>
                 </Link>
             </template>
             <div class="mt-auto flex flex-col gap-0.5 border-t border-[#1F3A2F] pt-3">

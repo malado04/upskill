@@ -7,7 +7,8 @@ import { ArrowRight, Award } from 'lucide-vue-next';
 defineProps({
     stats: Object,
     categories: Array,
-    cycles: Array,
+    educationLevels: Array,
+    paths: Array,
     featured: Array,
     nextEvent: Object,
 });
@@ -29,10 +30,10 @@ const steps = [
             <div class="flex min-w-0 flex-[1_1_480px] flex-col gap-5.5">
                 <span class="chip self-start">Une initiative de la Mairie de Pikine Nord</span>
                 <h1 class="text-[40px] leading-[1.06] font-extrabold tracking-[-0.02em] sm:text-[56px]">
-                    Apprenez un métier,<br />près de chez vous,<br /><span class="text-brand-600">à votre rythme.</span>
+                    Apprenez à votre rythme,<br />du préscolaire<br /><span class="text-brand-600">à l’université.</span>
                 </h1>
                 <p class="max-w-[520px] text-lg leading-relaxed text-ink-soft sm:text-[19px]">
-                    Des cours pour chaque élève, du préscolaire à l’université, et des formations certifiantes pour les jeunes, les femmes et les agents de la commune. Sur téléphone ou ordinateur.
+                    Des cours, des TD, des TP et des examens pour chaque niveau, et des parcours qui vous préparent à votre futur métier ou à votre formation. Sur téléphone ou ordinateur.
                 </p>
                 <div class="mt-1.5 flex flex-wrap gap-3">
                     <Link href="/cours" class="btn-primary px-6.5 py-4 text-base">Découvrir les cours <ArrowRight class="size-[18px]" aria-hidden="true" /></Link>
@@ -89,21 +90,41 @@ const steps = [
         <section class="mx-auto max-w-[1240px] px-6 pt-6 pb-12">
             <div class="mb-6">
                 <h2 class="mb-2 text-[28px] font-extrabold tracking-[-0.01em] sm:text-[32px]">Du préscolaire à l’université</h2>
-                <p class="text-[17px] text-muted">Choisissez un cycle pour voir les cours de chaque classe.</p>
+                <p class="text-[17px] text-muted">Choisissez votre niveau : cours, TD, TP, QCM et examens adaptés.</p>
             </div>
             <div class="grid grid-cols-[repeat(auto-fit,minmax(190px,1fr))] gap-3.5">
                 <Link
-                    v-for="c in cycles"
+                    v-for="c in educationLevels"
                     :key="c.slug"
-                    :href="`/cours?cycle=${c.slug}`"
+                    :href="`/cours?niveau=${c.slug}`"
                     class="card card-hover flex flex-col gap-3 !rounded-2xl p-5 text-ink"
                 >
                     <span class="font-display flex size-12 items-center justify-center rounded-xl text-xl font-extrabold text-ink" :style="{ background: c.color }" aria-hidden="true">{{ c.name.charAt(0) }}</span>
                     <span class="flex flex-col gap-0.5">
                         <span class="text-[16px] font-bold">{{ c.name }}</span>
-                        <span class="text-[13px] text-muted">{{ c.short }} · {{ c.ages }}</span>
+                        <span class="text-[13px] text-muted">{{ c.ages }}</span>
                         <span class="text-[13px] font-semibold text-brand-600">{{ c.courses_count }} cours</span>
                     </span>
+                </Link>
+            </div>
+        </section>
+
+        <section v-if="paths.length" class="mx-auto max-w-[1240px] px-6 pb-12">
+            <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
+                <div>
+                    <h2 class="mb-2 text-[28px] font-extrabold tracking-[-0.01em] sm:text-[32px]">Des parcours vers votre objectif</h2>
+                    <p class="text-[17px] text-muted">Un métier à apprendre, une licence ou un examen à préparer : suivez les étapes dans l’ordre.</p>
+                </div>
+                <Link href="/parcours" class="text-[15px] font-semibold text-brand-600 hover:text-brand-700">Tous les parcours →</Link>
+            </div>
+            <div class="grid grid-cols-[repeat(auto-fit,minmax(260px,1fr))] gap-4">
+                <Link v-for="p in paths" :key="p.slug" :href="`/parcours/${p.slug}`" class="card card-hover flex flex-col gap-3 overflow-hidden !rounded-[18px] text-ink">
+                    <div class="h-2" :style="{ background: p.color }" />
+                    <div class="flex flex-1 flex-col gap-2 px-5 pb-5">
+                        <b class="text-[17px] leading-snug font-bold">{{ p.title }}</b>
+                        <p class="text-sm text-muted">{{ p.summary }}</p>
+                        <p class="mt-auto pt-2 text-[13px] font-semibold text-brand-600">{{ p.steps }} étapes<template v-if="p.level"> · dès le {{ p.level.toLowerCase() }}</template></p>
+                    </div>
                 </Link>
             </div>
         </section>

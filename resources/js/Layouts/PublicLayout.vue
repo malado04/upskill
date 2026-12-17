@@ -13,6 +13,7 @@ const open = ref(false);
 const nav = [
     { label: 'Accueil', href: '/', match: (url) => url === '/' },
     { label: 'Cours', href: '/cours', match: (url) => url.startsWith('/cours') },
+    { label: 'Parcours', href: '/parcours', match: (url) => url.startsWith('/parcours') },
     { label: 'Livres numériques', href: '/livres', match: (url) => url.startsWith('/livres') },
     { label: 'Actualités', href: '/#actus', match: () => false },
     { label: 'Contact', href: '#contact', match: () => false },
@@ -77,6 +78,7 @@ const nav = [
                 <div class="flex flex-col gap-2.5 text-[15px]">
                     <span class="font-semibold text-white">Plateforme</span>
                     <Link href="/cours" class="hover:text-white">Cours</Link>
+                    <Link href="/parcours" class="hover:text-white">Parcours</Link>
                     <Link href="/livres" class="hover:text-white">Livres numériques</Link>
                     <Link href="/espace" class="hover:text-white">Mon espace</Link>
                 </div>

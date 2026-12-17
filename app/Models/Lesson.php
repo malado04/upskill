@@ -12,18 +12,25 @@ class Lesson extends Model
         'video' => 'Vidéo',
         'text' => 'Lecture',
         'quiz' => 'Quiz',
+        'exam' => 'Examen',
+    ];
+
+    /** Nature pédagogique du contenu. */
+    public const KINDS = [
+        'cours' => 'Cours',
+        'td' => 'TD',
+        'tp' => 'TP',
     ];
 
     protected $fillable = [
-        'course_module_id', 'title', 'type', 'video_url', 'content', 'objectives',
-        'resources', 'duration_minutes', 'position',
+        'course_module_id', 'title', 'type', 'kind', 'video_url', 'content', 'summary', 'objectives',
+        'duration_minutes', 'position',
     ];
 
     protected function casts(): array
     {
         return [
             'objectives' => 'array',
-            'resources' => 'array',
         ];
     }
 
@@ -40,6 +47,17 @@ class Lesson extends Model
     public function attempts(): HasMany
     {
         return $this->hasMany(QuizAttempt::class);
+    }
+
+    public function documents(): HasMany
+    {
+        return $this->hasMany(LessonDocument::class)->orderBy('position');
+    }
+
+    /** Leçon évaluée par des questions (QCM ou examen). */
+    public function isAssessment(): bool
+    {
+        return in_array($this->type, ['quiz', 'exam'], true);
     }
 
     public function comments(): HasMany

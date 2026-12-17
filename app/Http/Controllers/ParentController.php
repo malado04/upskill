@@ -3,7 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\AssignmentSubmission;
-use App\Models\Cycle;
+use App\Models\EducationLevel;
+use App\Support\Recommendations;
 use App\Models\User;
 use App\Support\CourseProgress;
 use Illuminate\Http\RedirectResponse;
@@ -22,7 +23,7 @@ class ParentController extends Controller
         $parent = $request->user();
         abort_unless($parent->role === User::ROLE_PARENT, 403);
 
-        $children = $parent->children()->with('grade.cycle')->orderBy('name')->get()->map(function (User $child) {
+        $children = $parent->children()->with('educationLevel')->orderBy('name')->get()->map(function (User $child) {
             $courses = DashboardController::coursesFor($child);
             $attempts = $child->quizAttempts()->with('lesson.module.course:id,title')->latest('id')->take(5)->get();
 
@@ -31,9 +32,11 @@ class ParentController extends Controller
                 'name' => $child->name,
                 'initials' => $child->initials(),
                 'relationship' => $child->pivot->relationship,
-                'grade' => $child->grade?->name,
-                'cycle' => $child->grade?->cycle?->name,
-                'grade_url' => $child->grade ? '/cours?cycle='.$child->grade->cycle->slug.'&classe='.$child->grade->slug : null,
+                'level' => $child->educationLevel?->name,
+                'goal' => $child->goal,
+                'level_url' => $child->educationLevel ? '/cours?niveau='.$child->educationLevel->slug : null,
+                'paths' => Recommendations::followed($child)->map(fn ($p) => ['slug' => $p['slug'], 'title' => $p['title'], 'percent' => $p['percent'], 'done' => $p['done'], 'steps' => $p['steps']]),
+                'history' => LearnerController::historyFor($child),
                 'stats' => [
                     'courses' => $courses->where('completed', false)->count(),
                     'completed' => $courses->where('completed', true)->count(),
@@ -63,7 +66,7 @@ class ParentController extends Controller
 
         return Inertia::render('Parent/Dashboard', [
             'children' => $children,
-            'cycles' => Cycle::with('grades:id,cycle_id,name')->orderBy('position')->get(['id', 'name']),
+            'educationLevels' => EducationLevel::ordered(),
         ]);
     }
 
@@ -79,7 +82,8 @@ class ParentController extends Controller
             'name' => ['required', 'string', 'max:120'],
             'email' => ['required', 'email', 'max:190', 'unique:users,email'],
             'password' => ['required', Password::min(8)],
-            'grade_id' => ['required', 'exists:grades,id'],
+            'education_level_id' => ['required', 'exists:education_levels,id'],
+            'goal' => ['nullable', 'string', 'max:160'],
             'birth_date' => ['nullable', 'date', 'before:today'],
             'relationship' => ['required', 'in:mere,pere,tuteur'],
         ]);
@@ -88,7 +92,9 @@ class ParentController extends Controller
             'name' => $data['name'],
             'email' => $data['email'],
             'password' => $data['password'],
-            'grade_id' => $data['grade_id'],
+            'education_level_id' => $data['education_level_id'],
+            'goal_type' => filled($data['goal'] ?? null) ? 'metier' : null,
+            'goal' => $data['goal'] ?? null,
             'birth_date' => $data['birth_date'] ?? null,
             'role' => User::ROLE_STUDENT,
         ]);

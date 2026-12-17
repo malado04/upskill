@@ -38,7 +38,8 @@ class AuthController extends Controller
     public function showRegister(): Response
     {
         return Inertia::render('Auth/Register', [
-            'cycles' => \App\Models\Cycle::with('grades:id,cycle_id,name')->orderBy('position')->get(['id', 'name']),
+            'educationLevels' => \App\Models\EducationLevel::ordered(),
+            'goalTypes' => User::GOAL_TYPES,
         ]);
     }
 
@@ -50,13 +51,15 @@ class AuthController extends Controller
             'phone' => ['nullable', 'string', 'max:30'],
             'password' => ['required', 'confirmed', Password::min(8)],
             'account' => ['required', 'in:student,parent'],
-            'grade_id' => ['nullable', 'exists:grades,id'],
+            'education_level_id' => ['nullable', 'exists:education_levels,id'],
+            'goal_type' => ['nullable', 'in:'.implode(',', array_keys(User::GOAL_TYPES))],
+            'goal' => ['nullable', 'string', 'max:160'],
         ]);
 
         $role = $data['account'] === 'parent' ? User::ROLE_PARENT : User::ROLE_STUDENT;
         unset($data['account']);
         if ($role === User::ROLE_PARENT) {
-            $data['grade_id'] = null;
+            $data = collect($data)->except(['education_level_id', 'goal_type', 'goal'])->all();
         }
 
         $user = User::create([...$data, 'role' => $role]);

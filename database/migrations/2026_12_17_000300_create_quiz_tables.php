@@ -5,7 +5,8 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * QCM rattachés aux leçons de type « quiz », corrigés automatiquement.
+ * QCM (leçons « quiz ») et examens (leçons « exam ») : questions à choix,
+ * corrigées automatiquement, et questions ouvertes corrigées par le formateur.
  */
 return new class extends Migration
 {
@@ -15,7 +16,7 @@ return new class extends Migration
             $table->id();
             $table->foreignId('lesson_id')->constrained()->cascadeOnDelete();
             $table->text('question');
-            $table->string('type', 10)->default('single');
+            $table->string('type', 10)->default('single'); // single, multiple, open
             $table->unsignedTinyInteger('points')->default(1);
             $table->unsignedSmallInteger('position')->default(0);
             $table->timestamps();
@@ -34,9 +35,13 @@ return new class extends Migration
             $table->id();
             $table->foreignId('user_id')->constrained()->cascadeOnDelete();
             $table->foreignId('lesson_id')->constrained()->cascadeOnDelete();
-            $table->unsignedTinyInteger('score');
+            $table->unsignedTinyInteger('score')->nullable();
             $table->boolean('passed')->default(false);
+            $table->string('status', 20)->default('graded'); // graded, pending (questions ouvertes à corriger)
             $table->json('answers')->nullable();
+            $table->text('feedback')->nullable();
+            $table->foreignId('graded_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->timestamp('graded_at')->nullable();
             $table->timestamps();
             $table->index(['user_id', 'lesson_id']);
         });

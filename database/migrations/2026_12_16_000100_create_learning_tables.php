@@ -51,7 +51,6 @@ return new class extends Migration
             $table->string('video_url')->nullable();
             $table->text('content')->nullable();
             $table->json('objectives')->nullable();
-            $table->json('resources')->nullable();
             $table->unsignedSmallInteger('duration_minutes')->default(10);
             $table->unsignedInteger('position')->default(0);
             $table->timestamps();

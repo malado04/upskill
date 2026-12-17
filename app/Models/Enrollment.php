@@ -7,15 +7,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Enrollment extends Model
 {
-    protected $fillable = ['user_id', 'course_id', 'academic_year_id', 'last_lesson_id', 'completed_at'];
-
-    protected static function booted(): void
-    {
-        // Chaque inscription est rattachée à l'année scolaire en cours.
-        static::creating(function (Enrollment $enrollment) {
-            $enrollment->academic_year_id ??= AcademicYear::current()?->id;
-        });
-    }
+    protected $fillable = ['user_id', 'course_id', 'last_lesson_id', 'completed_at'];
 
     protected function casts(): array
     {

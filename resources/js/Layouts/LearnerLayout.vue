@@ -2,7 +2,7 @@
 import BrandLogo from '@/Components/BrandLogo.vue';
 import FlashMessage from '@/Components/FlashMessage.vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
-import { Award, Bell, BookOpen, ClipboardCheck, GraduationCap, LayoutGrid, LogOut, Menu, MessageSquare, Search, Shield, User, Users } from 'lucide-vue-next';
+import { Award, Bell, BookOpen, ClipboardCheck, GraduationCap, LayoutGrid, LogOut, Menu, MessageSquare, Route, Search, Shield, User, Users } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
 
 const page = usePage();
@@ -20,6 +20,7 @@ const nav = computed(() => user.value?.role === 'parent' ? [
 ] : [
     { label: 'Tableau de bord', href: '/espace', icon: LayoutGrid },
     { label: 'Mes cours', href: '/espace/cours', icon: GraduationCap },
+    { label: 'Mes parcours', href: '/parcours', icon: Route },
     { label: 'Livres numériques', href: '/espace/livres', icon: BookOpen },
     { label: 'Devoirs', href: '/espace/devoirs', icon: ClipboardCheck, badge: pending.value },
     { label: 'Certificats', href: '/espace/certificats', icon: Award },

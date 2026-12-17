@@ -4,7 +4,7 @@ import LearnerLayout from '@/Layouts/LearnerLayout.vue';
 import { Head, Link } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 
-const props = defineProps({ courses: Array });
+const props = defineProps({ courses: Array, history: { type: Array, default: () => [] } });
 
 const params = new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '');
 const query = ref(params.get('q') ?? '');
@@ -67,6 +67,23 @@ const filters = [
                 </div>
             </div>
             <p v-else class="card px-6 py-12 text-center text-muted">Aucun cours ne correspond.</p>
+
+            <section v-if="history.length" class="card flex flex-col gap-5 p-6">
+                <div>
+                    <h2 class="text-[19px] font-bold">Mon parcours scolaire et professionnel</h2>
+                    <p class="text-sm text-muted">Les cours terminés, niveau par niveau, avec votre note moyenne aux évaluations.</p>
+                </div>
+                <ol class="flex flex-col gap-5 border-l-2 border-sand-200 pl-5">
+                    <li v-for="g in history" :key="g.level" class="relative flex flex-col gap-2">
+                        <span class="absolute top-1 -left-[27px] size-3 rounded-full ring-4 ring-white" :style="{ background: g.color }" aria-hidden="true" />
+                        <h3 class="font-bold" :style="{ color: g.color }">{{ g.level }}</h3>
+                        <div v-for="c in g.courses" :key="c.slug" class="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-sand-100 px-4 py-2.5 text-[15px]">
+                            <span><b class="font-semibold">{{ c.title }}</b> <span class="text-muted">· terminé en {{ c.date }}</span></span>
+                            <span v-if="c.score !== null" class="font-display font-extrabold text-brand-600">{{ c.score }} %</span>
+                        </div>
+                    </li>
+                </ol>
+            </section>
         </div>
     </LearnerLayout>
 </template>

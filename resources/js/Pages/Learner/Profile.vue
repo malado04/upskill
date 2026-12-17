@@ -2,9 +2,24 @@
 import LearnerLayout from '@/Layouts/LearnerLayout.vue';
 import { Head, useForm } from '@inertiajs/vue3';
 
-const props = defineProps({ profile: Object, isStudent: Boolean, cycles: { type: Array, default: () => [] } });
+const props = defineProps({
+    profile: Object,
+    isStudent: Boolean,
+    educationLevels: { type: Array, default: () => [] },
+    goalTypes: { type: Object, default: () => ({}) },
+    categories: { type: Array, default: () => [] },
+});
 
-const form = useForm({ ...props.profile, grade_id: props.profile.grade_id ?? '', current_password: '', password: '', password_confirmation: '' });
+const form = useForm({
+    ...props.profile,
+    education_level_id: props.profile.education_level_id ?? '',
+    goal_type: props.profile.goal_type ?? '',
+    goal: props.profile.goal ?? '',
+    interests: props.profile.interests ?? [],
+    current_password: '',
+    password: '',
+    password_confirmation: '',
+});
 const submit = () => form.put('/espace/profil', { preserveScroll: true, onSuccess: () => form.reset('current_password', 'password', 'password_confirmation') });
 </script>
 
@@ -31,16 +46,47 @@ const submit = () => form.put('/espace/profil', { preserveScroll: true, onSucces
                         <input id="phone" v-model="form.phone" type="tel" class="field" autocomplete="tel" />
                     </div>
                 </div>
-                <div v-if="isStudent">
-                    <label for="grade" class="field-label">Ma classe</label>
-                    <select id="grade" v-model="form.grade_id" class="field">
-                        <option value="">Formation pour adultes ou autre</option>
-                        <optgroup v-for="c in cycles.filter((c) => c.grades.length)" :key="c.id" :label="c.name">
-                            <option v-for="g in c.grades" :key="g.id" :value="g.id">{{ g.name }}</option>
-                        </optgroup>
-                    </select>
-                    <p v-if="form.errors.grade_id" class="field-error">{{ form.errors.grade_id }}</p>
+            </section>
+            <section v-if="isStudent" class="card flex flex-col gap-5 p-6">
+                <div>
+                    <h2 class="text-lg font-bold">Mon projet</h2>
+                    <p class="text-sm text-muted">Ces informations servent à vous proposer des cours, des TD et des parcours adaptés.</p>
                 </div>
+                <div>
+                    <label for="level" class="field-label">Mon niveau</label>
+                    <select id="level" v-model="form.education_level_id" class="field">
+                        <option value="">Non renseigné</option>
+                        <option v-for="l in educationLevels" :key="l.id" :value="l.id">{{ l.name }}<template v-if="l.ages"> ({{ l.ages }})</template></option>
+                    </select>
+                    <p v-if="form.errors.education_level_id" class="field-error">{{ form.errors.education_level_id }}</p>
+                </div>
+                <div class="grid gap-5 sm:grid-cols-[200px_1fr]">
+                    <div>
+                        <label for="goal_type" class="field-label">Mon objectif</label>
+                        <select id="goal_type" v-model="form.goal_type" class="field">
+                            <option value="">Aucun pour l’instant</option>
+                            <option v-for="(label, key) in goalTypes" :key="key" :value="key">{{ label }}</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="goal" class="field-label">{{ form.goal_type === 'formation' ? 'Quelle formation ?' : 'Ce que je veux devenir' }}</label>
+                        <input id="goal" v-model="form.goal" type="text" class="field" :placeholder="form.goal_type === 'formation' ? 'Ex. : licence d’informatique, BFEM, CAP couture' : 'Ex. : médecin, développeuse web, entrepreneur'" />
+                        <p v-if="form.errors.goal" class="field-error">{{ form.errors.goal }}</p>
+                    </div>
+                </div>
+                <fieldset v-if="categories.length">
+                    <legend class="field-label">Mes centres d’intérêt</legend>
+                    <div class="flex flex-wrap gap-2">
+                        <label
+                            v-for="c in categories"
+                            :key="c.id"
+                            class="flex min-h-10 cursor-pointer items-center gap-2 rounded-full border px-3.5 text-[15px]"
+                            :class="form.interests.includes(c.id) ? 'border-brand-600 bg-brand-50 font-semibold' : 'border-sand-300'"
+                        >
+                            <input v-model="form.interests" type="checkbox" :value="c.id" class="size-4 accent-brand-600" /> {{ c.name }}
+                        </label>
+                    </div>
+                </fieldset>
             </section>
             <section class="card flex flex-col gap-5 p-6">
                 <h2 class="text-lg font-bold">Changer de mot de passe</h2>

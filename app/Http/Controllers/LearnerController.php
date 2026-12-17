@@ -20,7 +20,32 @@ class LearnerController extends Controller
     {
         return Inertia::render('Learner/Courses', [
             'courses' => DashboardController::coursesFor($request->user())->values(),
+            'history' => self::historyFor($request->user()),
         ]);
+    }
+
+    /**
+     * Historique de l'élève : cours terminés, regroupés par niveau
+     * (du préscolaire à l'université), avec la meilleure note obtenue.
+     */
+    public static function historyFor(\App\Models\User $user): array
+    {
+        $levels = \App\Models\EducationLevel::orderBy('position')->get();
+        $done = $user->enrollments()->whereNotNull('completed_at')->with('course.educationLevel')->orderBy('completed_at')->get();
+        $scores = $user->quizAttempts()->where('status', 'graded')->with('lesson.module:id,course_id')->get()
+            ->groupBy(fn ($a) => $a->lesson?->module?->course_id)
+            ->map(fn ($attempts) => (int) round($attempts->groupBy('lesson_id')->map->max('score')->avg()));
+
+        return $levels->map(fn ($level) => [
+            'level' => $level->name,
+            'color' => $level->color,
+            'courses' => $done->filter(fn ($e) => $e->course->education_level_id === $level->id)->map(fn ($e) => [
+                'title' => $e->course->title,
+                'slug' => $e->course->slug,
+                'date' => $e->completed_at->locale('fr')->translatedFormat('F Y'),
+                'score' => $scores[$e->course_id] ?? null,
+            ])->values(),
+        ])->filter(fn ($group) => $group['courses']->isNotEmpty())->values()->all();
     }
 
     public function assignments(Request $request): Response
@@ -79,9 +104,14 @@ class LearnerController extends Controller
     public function profile(Request $request): Response
     {
         return Inertia::render('Learner/Profile', [
-            'profile' => $request->user()->only(['name', 'email', 'phone', 'grade_id']),
+            'profile' => [
+                ...$request->user()->only(['name', 'email', 'phone', 'education_level_id', 'goal_type', 'goal']),
+                'interests' => $request->user()->interests ?? [],
+            ],
             'isStudent' => $request->user()->role === \App\Models\User::ROLE_STUDENT,
-            'cycles' => \App\Models\Cycle::with('grades:id,cycle_id,name')->orderBy('position')->get(['id', 'name']),
+            'educationLevels' => \App\Models\EducationLevel::ordered(),
+            'goalTypes' => \App\Models\User::GOAL_TYPES,
+            'categories' => \App\Models\Category::orderBy('name')->get(['id', 'name']),
         ]);
     }
 
@@ -93,14 +123,23 @@ class LearnerController extends Controller
             'name' => ['required', 'string', 'max:120'],
             'email' => ['required', 'email', 'max:255', Rule::unique('users')->ignore($user->id)],
             'phone' => ['nullable', 'string', 'max:30'],
-            'grade_id' => ['nullable', 'exists:grades,id'],
+            'education_level_id' => ['nullable', 'exists:education_levels,id'],
+            'goal_type' => ['nullable', Rule::in(array_keys(\App\Models\User::GOAL_TYPES))],
+            'goal' => ['nullable', 'string', 'max:160'],
+            'interests' => ['nullable', 'array', 'max:20'],
+            'interests.*' => ['integer', 'exists:categories,id'],
             'current_password' => ['nullable', 'required_with:password', 'current_password'],
             'password' => ['nullable', 'confirmed', Password::min(8)],
         ]);
 
         $user->fill(collect($data)->only(['name', 'email', 'phone'])->all());
-        if ($user->role === \App\Models\User::ROLE_STUDENT && $request->has('grade_id')) {
-            $user->grade_id = $data['grade_id'] ?? null;
+        if ($user->role === \App\Models\User::ROLE_STUDENT) {
+            $user->fill([
+                'education_level_id' => $data['education_level_id'] ?? null,
+                'goal_type' => $data['goal_type'] ?? null,
+                'goal' => $data['goal'] ?? null,
+                'interests' => array_values(array_map('intval', $data['interests'] ?? [])),
+            ]);
         }
         if (! empty($data['password'])) {
             $user->password = $data['password'];

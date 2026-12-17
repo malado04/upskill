@@ -3,7 +3,10 @@
 use App\Http\Controllers\Admin\CourseController as AdminCourseController;
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Admin\ManageController;
-use App\Http\Controllers\Admin\SchoolController;
+use App\Http\Controllers\Admin\AiController;
+use App\Http\Controllers\Admin\ExamController;
+use App\Http\Controllers\Admin\LevelController;
+use App\Http\Controllers\Admin\PathController as AdminPathController;
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\CertificateController;
 use App\Http\Controllers\CourseController;
@@ -12,6 +15,7 @@ use App\Http\Controllers\HomeController;
 use App\Http\Controllers\LearnController;
 use App\Http\Controllers\LearnerController;
 use App\Http\Controllers\ParentController;
+use App\Http\Controllers\PathController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
@@ -19,6 +23,8 @@ use Inertia\Inertia;
 Route::get('/', HomeController::class)->name('home');
 Route::get('/cours', [CourseController::class, 'index'])->name('courses.index');
 Route::get('/cours/{course}', [CourseController::class, 'show'])->name('courses.show');
+Route::get('/parcours', [PathController::class, 'index'])->name('paths.index');
+Route::get('/parcours/{path}', [PathController::class, 'show'])->name('paths.show');
 Route::get('/livres', fn () => Inertia::render('ComingSoon', [
     'layout' => 'public',
     'title' => 'Livres numériques',
@@ -50,9 +56,12 @@ Route::middleware('auth')->group(function () {
         Route::get("/espace/{$section}", [LearnerController::class, 'comingSoon'])->defaults('section', $section)->name("learner.{$section}");
     }
 
+    Route::post('/parcours/{path}/suivre', [PathController::class, 'follow'])->name('paths.follow');
+    Route::delete('/parcours/{path}/suivre', [PathController::class, 'unfollow'])->name('paths.unfollow');
     Route::post('/cours/{course}/inscription', [CourseController::class, 'enroll'])->name('courses.enroll');
     Route::get('/apprendre/{course}/{lesson?}', [LearnController::class, 'show'])->name('learn');
     Route::post('/lecons/{lesson}/terminer', [LearnController::class, 'complete'])->name('lessons.complete');
+    Route::post('/lecons/{lesson}/examen', [LearnController::class, 'startExam'])->name('lessons.exam.start');
     Route::post('/lecons/{lesson}/quiz', [LearnController::class, 'submitQuiz'])->middleware('throttle:30,1')->name('lessons.quiz');
     Route::post('/lecons/{lesson}/commentaires', [LearnController::class, 'comment'])->middleware('throttle:20,1')->name('lessons.comment');
     Route::get('/parent', [ParentController::class, 'dashboard'])->name('parent.dashboard');
@@ -69,6 +78,9 @@ Route::middleware(['auth', 'admin:staff'])->prefix('admin')->name('admin.')->gro
         ->names('courses');
     Route::get('/devoirs', [ManageController::class, 'assignments'])->name('assignments');
     Route::put('/rendus/{submission}', [ManageController::class, 'grade'])->name('submissions.grade');
+    Route::get('/examens', [ExamController::class, 'index'])->name('exams');
+    Route::put('/examens/{attempt}', [ExamController::class, 'grade'])->name('exams.grade');
+    Route::post('/ia/generer', [AiController::class, 'generate'])->middleware('throttle:20,1')->name('ai.generate');
 });
 
 // Administrateurs seulement
@@ -80,11 +92,15 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::put('/categories/{category}', [ManageController::class, 'updateCategory'])->name('categories.update');
     Route::delete('/categories/{category}', [ManageController::class, 'destroyCategory'])->name('categories.destroy');
 
-    Route::get('/niveaux', [SchoolController::class, 'index'])->name('school');
-    Route::post('/niveaux/{cycle}/classes', [SchoolController::class, 'storeGrade'])->name('school.grades.store');
-    Route::delete('/classes/{grade}', [SchoolController::class, 'destroyGrade'])->name('school.grades.destroy');
-    Route::post('/annees', [SchoolController::class, 'storeYear'])->name('school.years.store');
-    Route::put('/annees/{year}/courante', [SchoolController::class, 'makeCurrent'])->name('school.years.current');
+    Route::get('/niveaux', [LevelController::class, 'index'])->name('levels');
+    Route::post('/niveaux', [LevelController::class, 'store']);
+    Route::put('/niveaux/{level}', [LevelController::class, 'update'])->name('levels.update');
+    Route::delete('/niveaux/{level}', [LevelController::class, 'destroy'])->name('levels.destroy');
+
+    Route::resource('parcours', AdminPathController::class)
+        ->except('show')
+        ->parameters(['parcours' => 'path'])
+        ->names('paths');
 
     Route::get('/certificats', [ManageController::class, 'certificates'])->name('certificates');
     Route::get('/apprenants', [ManageController::class, 'students'])->name('students');

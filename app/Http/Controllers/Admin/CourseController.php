@@ -5,7 +5,9 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Category;
 use App\Models\Course;
-use App\Models\Cycle;
+use App\Models\EducationLevel;
+use App\Models\LessonDocument;
+use Illuminate\Validation\ValidationException;
 use App\Models\Lesson;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
@@ -22,7 +24,7 @@ class CourseController extends Controller
     public function index(Request $request): Response
     {
         $user = $request->user();
-        $courses = Course::with(['category:id,name,color', 'instructor:id,name', 'grade:id,name', 'cycle:id,name'])
+        $courses = Course::with(['category:id,name,color', 'instructor:id,name', 'educationLevel:id,name'])
             ->when(! $user->isAdmin(), fn ($q) => $q->where('instructor_id', $user->id))
             ->withCount(['lessons', 'enrollments'])
             ->when($request->string('q')->toString(), fn ($q, $term) => $q->where('title', 'like', "%{$term}%"))
@@ -40,7 +42,7 @@ class CourseController extends Controller
                     'category' => $c->category?->name,
                     'color' => $c->category?->color,
                     'instructor' => $c->instructor?->name,
-                    'level' => $c->grade?->name ?? $c->cycle?->name,
+                    'level' => $c->educationLevel?->name,
                     'lessons' => $c->lessons_count,
                     'students' => $c->enrollments_count,
                     'price' => $c->priceLabel(),
@@ -91,12 +93,12 @@ class CourseController extends Controller
     {
         abort_unless($request->user()->canManageCourse($course), 403);
 
-        $course->load('modules.lessons.questions.options');
+        $course->load('modules.lessons.questions.options', 'modules.lessons.documents');
 
         return Inertia::render('Admin/Courses/Form', [
             ...$this->formOptions(),
             'course' => [
-                ...$course->only(['slug', 'title', 'summary', 'description', 'category_id', 'cycle_id', 'grade_id', 'instructor_id', 'level', 'price', 'status', 'has_certificate', 'has_live_sessions', 'pass_mark']),
+                ...$course->only(['slug', 'title', 'summary', 'description', 'category_id', 'education_level_id', 'instructor_id', 'level', 'price', 'status', 'has_certificate', 'has_live_sessions', 'pass_mark']),
                 'cover_url' => $course->coverUrl(),
                 'modules' => $course->modules->map(fn ($m) => [
                     'id' => $m->id,
@@ -105,9 +107,14 @@ class CourseController extends Controller
                         'id' => $l->id,
                         'title' => $l->title,
                         'type' => $l->type,
+                        'kind' => $l->kind,
                         'duration' => $l->duration_minutes,
                         'video_url' => $l->video_url,
                         'content' => $l->content,
+                        'summary' => $l->summary,
+                        'documents' => $l->documents->map->toView(),
+                        'uploads' => [],
+                        'links' => [],
                         'questions' => $l->questions->map(fn ($q) => [
                             'question' => $q->question,
                             'type' => $q->type,
@@ -173,13 +180,12 @@ class CourseController extends Controller
 
     private function validated(Request $request): array
     {
-        return $request->validate([
+        $data = $request->validate([
             'title' => ['required', 'string', 'max:160'],
             'summary' => ['required', 'string', 'max:300'],
             'description' => ['nullable', 'string', 'max:5000'],
             'category_id' => ['required', 'exists:categories,id'],
-            'cycle_id' => ['nullable', 'exists:cycles,id'],
-            'grade_id' => ['nullable', Rule::exists('grades', 'id')->where('cycle_id', $request->input('cycle_id'))],
+            'education_level_id' => ['nullable', 'exists:education_levels,id'],
             'instructor_id' => ['nullable', Rule::exists('users', 'id')->whereIn('role', [User::ROLE_ADMIN, User::ROLE_INSTRUCTOR])],
             'level' => ['required', Rule::in(array_keys(Course::LEVELS))],
             'price' => ['required', 'integer', 'min:0', 'max:10000000'],
@@ -199,14 +205,50 @@ class CourseController extends Controller
             'modules.*.lessons.*.duration' => ['required', 'integer', 'between:1,600'],
             'modules.*.lessons.*.video_url' => ['nullable', 'url:https', 'max:500'],
             'modules.*.lessons.*.content' => ['nullable', 'string', 'max:20000'],
+            'modules.*.lessons.*.summary' => ['nullable', 'string', 'max:5000'],
+            'modules.*.lessons.*.kind' => ['nullable', Rule::in(array_keys(Lesson::KINDS))],
+            'modules.*.lessons.*.questions_sync' => ['nullable', 'boolean'],
             'modules.*.lessons.*.questions' => ['array', 'max:50'],
-            'modules.*.lessons.*.questions.*.question' => ['required', 'string', 'max:500'],
-            'modules.*.lessons.*.questions.*.type' => ['required', 'in:single,multiple'],
+            'modules.*.lessons.*.questions.*.question' => ['required', 'string', 'max:1000'],
+            'modules.*.lessons.*.questions.*.type' => ['required', 'in:single,multiple,open'],
             'modules.*.lessons.*.questions.*.points' => ['required', 'integer', 'between:1,20'],
-            'modules.*.lessons.*.questions.*.options' => ['required', 'array', 'min:2', 'max:8'],
+            'modules.*.lessons.*.questions.*.options' => ['array', 'max:8'],
             'modules.*.lessons.*.questions.*.options.*.label' => ['required', 'string', 'max:300'],
             'modules.*.lessons.*.questions.*.options.*.is_correct' => ['boolean'],
+            'modules.*.lessons.*.docs_sync' => ['nullable', 'boolean'],
+            'modules.*.lessons.*.documents' => ['array', 'max:30'],
+            'modules.*.lessons.*.documents.*.id' => ['required', 'integer'],
+            'modules.*.lessons.*.documents.*.title' => ['required', 'string', 'max:160'],
+            'modules.*.lessons.*.uploads' => ['array', 'max:10'],
+            'modules.*.lessons.*.uploads.*' => ['file', 'max:20480', 'mimes:pdf,mp4,webm,jpg,jpeg,png,webp,doc,docx,ppt,pptx,xls,xlsx,odt,txt'],
+            'modules.*.lessons.*.links' => ['array', 'max:10'],
+            'modules.*.lessons.*.links.*.title' => ['required', 'string', 'max:160'],
+            'modules.*.lessons.*.links.*.url' => ['required', 'url:https', 'max:500'],
+        ], [
+            'modules.*.lessons.*.uploads.*.max' => 'Chaque fichier doit faire 20 Mo au maximum.',
+            'modules.*.lessons.*.uploads.*.mimes' => 'Formats acceptés : PDF, vidéo MP4 ou WebM, image, Word, PowerPoint, Excel, texte.',
         ]);
+
+        // Une question à choix doit proposer au moins deux réponses, dont au moins une bonne.
+        $errors = [];
+        foreach ($data['modules'] ?? [] as $mi => $module) {
+            foreach ($module['lessons'] ?? [] as $li => $lesson) {
+                foreach ($lesson['questions'] ?? [] as $qi => $question) {
+                    if ($question['type'] === 'open') {
+                        continue;
+                    }
+                    $options = $question['options'] ?? [];
+                    if (count($options) < 2 || ! collect($options)->contains(fn ($o) => (bool) ($o['is_correct'] ?? false))) {
+                        $errors["modules.{$mi}.lessons.{$li}.questions.{$qi}.options"] = 'Proposez au moins deux réponses et cochez la ou les bonnes.';
+                    }
+                }
+            }
+        }
+        if ($errors) {
+            throw ValidationException::withMessages($errors);
+        }
+
+        return $data;
     }
 
     /**
@@ -236,18 +278,21 @@ class CourseController extends Controller
                     'course_module_id' => $module->id,
                     'title' => $lessonData['title'],
                     'type' => $lessonData['type'],
+                    'kind' => $lessonData['kind'] ?? 'cours',
                     'duration_minutes' => $lessonData['duration'],
                     'video_url' => $lessonData['video_url'] ?? null,
                     'content' => $lessonData['content'] ?? null,
+                    'summary' => $lessonData['summary'] ?? null,
                     'position' => $l + 1,
                 ])->save();
                 $keptLessons[] = $lesson->id;
 
-                if ($lesson->type === 'quiz' && array_key_exists('questions', $lessonData)) {
+                if ($lesson->isAssessment() && (array_key_exists('questions', $lessonData) || ! empty($lessonData['questions_sync']))) {
                     $this->syncQuestions($lesson, $lessonData['questions'] ?? []);
-                } elseif ($lesson->type !== 'quiz') {
+                } elseif (! $lesson->isAssessment()) {
                     $lesson->questions()->delete();
                 }
+                $this->syncDocuments($lesson, $lessonData);
             }
         }
 
@@ -270,7 +315,7 @@ class CourseController extends Controller
                 'points' => $data['points'],
                 'position' => $q + 1,
             ]);
-            $options = $data['options'];
+            $options = $data['type'] === 'open' ? [] : ($data['options'] ?? []);
             ksort($options);
             foreach (array_values($options) as $o => $option) {
                 $question->options()->create([
@@ -279,6 +324,45 @@ class CourseController extends Controller
                     'position' => $o + 1,
                 ]);
             }
+        }
+    }
+
+    /**
+     * Documents de la leçon : garde ceux conservés dans le formulaire, enregistre
+     * les nouveaux fichiers (PDF, vidéo, photo…) et les nouveaux liens.
+     */
+    private function syncDocuments(Lesson $lesson, array $lessonData): void
+    {
+        $position = 0;
+        if (! empty($lessonData['docs_sync']) || array_key_exists('documents', $lessonData)) {
+            $kept = collect($lessonData['documents'] ?? []);
+            $lesson->documents()->whereNotIn('id', $kept->pluck('id'))->get()->each->delete();
+            foreach ($kept->values() as $i => $doc) {
+                $lesson->documents()->whereKey($doc['id'])->update(['title' => $doc['title'], 'position' => $i + 1]);
+            }
+            $position = $kept->count();
+        } else {
+            $position = $lesson->documents()->count();
+        }
+
+        foreach ($lessonData['uploads'] ?? [] as $file) {
+            $lesson->documents()->create([
+                'title' => pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME) ?: 'Document',
+                'type' => LessonDocument::typeForMime((string) $file->getMimeType()),
+                'path' => $file->store('documents', 'public'),
+                'size' => $file->getSize(),
+                'position' => ++$position,
+            ]);
+        }
+
+        foreach ($lessonData['links'] ?? [] as $link) {
+            $isVideo = (bool) preg_match('#(youtube\.com|youtu\.be|vimeo\.com)#i', $link['url']);
+            $lesson->documents()->create([
+                'title' => $link['title'],
+                'type' => $isVideo ? 'video' : 'link',
+                'url' => $link['url'],
+                'position' => ++$position,
+            ]);
         }
     }
 
@@ -310,7 +394,9 @@ class CourseController extends Controller
             'categories' => Category::orderBy('name')->get(['id', 'name']),
             'instructors' => User::whereIn('role', [User::ROLE_ADMIN, User::ROLE_INSTRUCTOR])->orderBy('name')->get(['id', 'name']),
             'levels' => Course::LEVELS,
-            'cycles' => Cycle::with('grades:id,cycle_id,name')->orderBy('position')->get(['id', 'name']),
+            'educationLevels' => EducationLevel::ordered(),
+            'kinds' => Lesson::KINDS,
+            'aiEnabled' => \App\Services\AiAssistant::enabled(),
         ];
     }
 

@@ -2,11 +2,8 @@
 import AuthCard from '@/Components/AuthCard.vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
 
-import { computed } from 'vue';
-
-const props = defineProps({ cycles: { type: Array, default: () => [] } });
-const form = useForm({ account: 'student', grade_id: '', name: '', email: '', phone: '', password: '', password_confirmation: '' });
-const schoolCycles = computed(() => props.cycles.filter((c) => c.grades.length));
+defineProps({ educationLevels: { type: Array, default: () => [] }, goalTypes: { type: Object, default: () => ({}) } });
+const form = useForm({ account: 'student', education_level_id: '', goal_type: '', goal: '', name: '', email: '', phone: '', password: '', password_confirmation: '' });
 const submit = () => form.post('/inscription', { onFinish: () => form.reset('password', 'password_confirmation') });
 </script>
 
@@ -27,16 +24,30 @@ const submit = () => form.post('/inscription', { onFinish: () => form.reset('pas
                     </label>
                 </div>
             </fieldset>
-            <div v-if="form.account === 'student'">
-                <label for="grade" class="field-label">Ma classe <span class="font-normal text-muted">(facultatif)</span></label>
-                <select id="grade" v-model="form.grade_id" class="field">
-                    <option value="">Formation pour adultes ou autre</option>
-                    <optgroup v-for="c in schoolCycles" :key="c.id" :label="c.name">
-                        <option v-for="g in c.grades" :key="g.id" :value="g.id">{{ g.name }}</option>
-                    </optgroup>
-                </select>
-                <p v-if="form.errors.grade_id" class="field-error">{{ form.errors.grade_id }}</p>
-            </div>
+            <template v-if="form.account === 'student'">
+                <div>
+                    <label for="level" class="field-label">Mon niveau <span class="font-normal text-muted">(facultatif)</span></label>
+                    <select id="level" v-model="form.education_level_id" class="field">
+                        <option value="">Je ne sais pas encore</option>
+                        <option v-for="l in educationLevels" :key="l.id" :value="l.id">{{ l.name }}</option>
+                    </select>
+                    <p v-if="form.errors.education_level_id" class="field-error">{{ form.errors.education_level_id }}</p>
+                </div>
+                <div class="grid gap-5 sm:grid-cols-[180px_1fr]">
+                    <div>
+                        <label for="goal_type" class="field-label">Mon objectif</label>
+                        <select id="goal_type" v-model="form.goal_type" class="field">
+                            <option value="">Plus tard</option>
+                            <option v-for="(label, key) in goalTypes" :key="key" :value="key">{{ label }}</option>
+                        </select>
+                    </div>
+                    <div v-if="form.goal_type">
+                        <label for="goal" class="field-label">{{ form.goal_type === 'formation' ? 'Quelle formation ?' : 'Quel métier ?' }}</label>
+                        <input id="goal" v-model="form.goal" type="text" class="field" :placeholder="form.goal_type === 'formation' ? 'Ex. : licence d’informatique' : 'Ex. : infirmière, développeur web'" />
+                        <p v-if="form.errors.goal" class="field-error">{{ form.errors.goal }}</p>
+                    </div>
+                </div>
+            </template>
             <div>
                 <label for="name" class="field-label">Prénom et nom</label>
                 <input id="name" v-model="form.name" type="text" class="field" autocomplete="name" required />

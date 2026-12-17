@@ -19,7 +19,7 @@ class Course extends Model
         'debutant' => 'Débutant',
         'intermediaire' => 'Intermédiaire',
         'avance' => 'Avancé',
-        'tous' => 'Tous niveaux',
+        'tous' => 'Pour tous',
     ];
 
     public const STATUSES = [
@@ -29,7 +29,7 @@ class Course extends Model
     ];
 
     protected $fillable = [
-        'category_id', 'cycle_id', 'grade_id', 'instructor_id', 'title', 'slug', 'summary', 'description', 'level',
+        'category_id', 'education_level_id', 'instructor_id', 'title', 'slug', 'summary', 'description', 'level',
         'price', 'status', 'has_certificate', 'has_live_sessions', 'pass_mark', 'rating', 'cover_path', 'published_at',
     ];
 
@@ -59,14 +59,9 @@ class Course extends Model
         return $this->belongsTo(Category::class);
     }
 
-    public function cycle(): BelongsTo
+    public function educationLevel(): BelongsTo
     {
-        return $this->belongsTo(Cycle::class);
-    }
-
-    public function grade(): BelongsTo
-    {
-        return $this->belongsTo(Grade::class);
+        return $this->belongsTo(EducationLevel::class);
     }
 
     public function instructor(): BelongsTo
@@ -136,10 +131,7 @@ class Course extends Model
             'category' => $this->category?->name,
             'color' => $this->category?->color ?? '#8FC7AE',
             'cover_url' => $this->coverUrl(),
-            'cycle' => $this->cycle?->name,
-            'grade' => $this->grade?->name,
-            // Badge de niveau scolaire : la classe, sinon le cycle (pas pour la formation pro).
-            'badge' => $this->grade?->name ?? ($this->cycle?->slug !== 'formation-professionnelle' ? $this->cycle?->name : null),
+            'education_level' => $this->educationLevel?->name,
             'instructor' => $this->instructor?->name,
             'instructor_initials' => $this->instructor?->initials(),
             'lessons_count' => (int) ($this->lessons_count ?? $this->lessons()->count()),

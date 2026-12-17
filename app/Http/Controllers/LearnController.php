@@ -4,7 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Course;
 use App\Models\Lesson;
-use App\Models\QuizAttempt;
+use App\Support\Assessment;
 use App\Support\CourseProgress;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -35,7 +35,7 @@ class LearnController extends Controller
         $done = CourseProgress::completedLessonIds($user, $course);
         $index = $lessons->search(fn ($l) => $l->id === $lesson->id);
         $module = $course->modules->firstWhere('id', $lesson->course_module_id);
-        $quizLessonIds = $lessons->where('type', 'quiz')->pluck('id');
+        $quizLessonIds = $lessons->whereIn('type', ['quiz', 'exam'])->pluck('id');
         $bestScores = $user->quizAttempts()->whereIn('lesson_id', $quizLessonIds)
             ->selectRaw('lesson_id, max(score) as best')->groupBy('lesson_id')->pluck('best', 'lesson_id');
 
@@ -56,6 +56,8 @@ class LearnController extends Controller
                     'lessons' => $m->lessons->map(fn ($l) => [
                         'id' => $l->id,
                         'title' => $l->title,
+                        'type' => $l->type,
+                        'kind' => $l->kind,
                         'duration' => $l->duration_minutes.' min',
                         'done' => $done->contains($l->id),
                         'current' => $l->id === $lesson->id,
@@ -71,15 +73,18 @@ class LearnController extends Controller
                 'module_number' => $course->modules->search(fn ($m) => $m->id === $module?->id) + 1,
                 'video_url' => $lesson->video_url,
                 'content' => $lesson->content,
+                'summary' => $lesson->summary,
+                'kind' => $lesson->kind,
+                'documents' => $lesson->documents()->get()->map->toView(),
                 'objectives' => $lesson->objectives ?? [],
-                'resources' => $lesson->resources ?? [],
                 'duration' => $lesson->duration_minutes.' min',
                 'done' => $done->contains($lesson->id),
             ],
-            'quiz' => $lesson->type === 'quiz' ? $this->quizFor($user, $lesson) : null,
-            'quizzes' => $lessons->where('type', 'quiz')->values()->map(fn ($l) => [
+            'quiz' => $lesson->isAssessment() ? $this->quizFor($request, $lesson) : null,
+            'quizzes' => $lessons->whereIn('type', ['quiz', 'exam'])->values()->map(fn ($l) => [
                 'id' => $l->id,
                 'title' => $l->title,
+                'type' => $l->type,
                 'module' => $course->modules->firstWhere('id', $l->course_module_id)?->title,
                 'duration' => $l->duration_minutes.' min',
                 'done' => $done->contains($l->id),
@@ -105,66 +110,75 @@ class LearnController extends Controller
 
         abort_unless($user->enrollments()->where('course_id', $course->id)->exists(), 403);
 
-        // Un QCM se valide en le réussissant, pas avec le bouton « Terminer ».
-        if ($lesson->type === 'quiz' && $lesson->questions()->exists()) {
-            return back()->with('error', 'Répondez au quiz pour valider cette leçon.');
+        // Un QCM ou un examen se valide en le réussissant, pas avec le bouton « Terminer ».
+        if ($lesson->isAssessment() && $lesson->questions()->exists()) {
+            return back()->with('error', 'Répondez aux questions pour valider cette leçon.');
         }
 
         return $this->afterCompletion($user, $lesson, $course);
     }
 
     /**
-     * Corrige un QCM : chaque question rapporte ses points si les réponses
-     * cochées sont exactement les bonnes. Réussi si la note atteint le seuil du cours.
+     * Démarre le chrono d'un examen.
+     */
+    public function startExam(Request $request, Lesson $lesson): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($lesson->type === 'exam' && $user->enrollments()->where('course_id', $lesson->module->course_id)->exists(), 403);
+
+        if ($user->quizAttempts()->where('lesson_id', $lesson->id)->where('status', 'pending')->exists()) {
+            return back()->with('error', 'Votre copie est en cours de correction.');
+        }
+
+        $request->session()->put(Assessment::examSessionKey($lesson), now()->timestamp);
+
+        return back();
+    }
+
+    /**
+     * Corrige un QCM ou une copie d'examen. Réussi si la note atteint le seuil du cours ;
+     * un examen avec questions ouvertes attend la correction du formateur.
      */
     public function submitQuiz(Request $request, Lesson $lesson): RedirectResponse
     {
         $user = $request->user();
         $course = $lesson->module->course;
 
-        abort_unless($lesson->type === 'quiz' && $user->enrollments()->where('course_id', $course->id)->exists(), 403);
+        abort_unless($lesson->isAssessment() && $user->enrollments()->where('course_id', $course->id)->exists(), 403);
+        abort_unless($lesson->questions()->exists(), 404);
 
-        $data = $request->validate([
-            'answers' => ['required', 'array'],
-            'answers.*' => ['array'],
-            'answers.*.*' => ['integer'],
-        ]);
+        $data = $request->validate(['answers' => ['required', 'array']]);
 
-        $questions = $lesson->questions()->with('options')->get();
-        abort_if($questions->isEmpty(), 404);
-
-        $total = 0;
-        $earned = 0;
-        $results = [];
-        foreach ($questions as $question) {
-            $chosen = collect($data['answers'][$question->id] ?? [])->map(fn ($id) => (int) $id)->unique()->sort()->values();
-            $correct = $question->options->where('is_correct', true)->pluck('id')->sort()->values();
-            $ok = $chosen->isNotEmpty() && $chosen->all() === $correct->all();
-            $total += $question->points;
-            $earned += $ok ? $question->points : 0;
-            $results[$question->id] = ['chosen' => $chosen->all(), 'correct' => $ok];
+        if ($lesson->type === 'exam') {
+            $key = Assessment::examSessionKey($lesson);
+            $started = $request->session()->pull($key);
+            if (! $started) {
+                return back()->with('error', 'Commencez l’examen avant d’envoyer votre copie.');
+            }
+            if (now()->timestamp - $started > $lesson->duration_minutes * 60 + Assessment::GRACE_SECONDS) {
+                return back()->with('error', 'Le temps de l’examen est écoulé : la copie n’a pas été acceptée. Vous pouvez recommencer.');
+            }
+            if ($user->quizAttempts()->where('lesson_id', $lesson->id)->where('status', 'pending')->exists()) {
+                return back()->with('error', 'Votre copie précédente est en cours de correction.');
+            }
         }
 
-        $score = $total ? (int) round($earned / $total * 100) : 0;
-        $passed = $score >= $course->pass_mark;
+        $attempt = Assessment::submit($user, $lesson, $data['answers']);
+        $label = $lesson->type === 'exam' ? 'Examen' : 'Quiz';
 
-        QuizAttempt::create([
-            'user_id' => $user->id,
-            'lesson_id' => $lesson->id,
-            'score' => $score,
-            'passed' => $passed,
-            'answers' => $results,
-        ]);
+        if ($attempt->status === 'pending') {
+            return back()->with('success', 'Copie envoyée. Votre formateur corrige les questions ouvertes, la note apparaîtra ici.');
+        }
 
-        if (! $passed) {
-            return back()->with('error', "Note : {$score} %. Il faut {$course->pass_mark} % pour valider. Relisez la leçon et réessayez.");
+        if (! $attempt->passed) {
+            return back()->with('error', "Note : {$attempt->score} %. Il faut {$course->pass_mark} % pour valider. Relisez la leçon et réessayez.");
         }
 
         if ($user->completedLessons()->where('lessons.id', $lesson->id)->exists()) {
-            return back()->with('success', "Quiz réussi : {$score} %.");
+            return back()->with('success', "{$label} réussi : {$attempt->score} %.");
         }
 
-        session()->flash('success', "Quiz réussi : {$score} % !");
+        session()->flash('success', "{$label} réussi : {$attempt->score} % !");
 
         return $this->afterCompletion($user, $lesson, $course);
     }
@@ -184,23 +198,29 @@ class LearnController extends Controller
             : redirect()->route('learn', [$course, $lesson])->with('success', 'Leçon terminée.');
     }
 
-    private function quizFor($user, Lesson $lesson): array
+    private function quizFor(Request $request, Lesson $lesson): array
     {
-        $last = $user->quizAttempts()->where('lesson_id', $lesson->id)->latest('id')->first();
+        $user = $request->user();
+        $attempts = $user->quizAttempts()->where('lesson_id', $lesson->id);
+        $last = (clone $attempts)->latest('id')->first();
+        $started = $request->session()->get(Assessment::examSessionKey($lesson));
+        $remaining = $started ? max(0, $lesson->duration_minutes * 60 - (now()->timestamp - $started)) : null;
 
         return [
-            'questions' => $lesson->questions()->with('options')->get()->map(fn ($q) => [
-                'id' => $q->id,
-                'question' => $q->question,
-                'type' => $q->type,
-                'points' => $q->points,
-                'options' => $q->options->map(fn ($o) => ['id' => $o->id, 'label' => $o->label]),
-            ]),
-            'attempts' => $user->quizAttempts()->where('lesson_id', $lesson->id)->count(),
-            'best' => $user->quizAttempts()->where('lesson_id', $lesson->id)->max('score'),
+            'is_exam' => $lesson->type === 'exam',
+            'duration' => $lesson->duration_minutes,
+            // Pour un examen, les questions ne s'affichent qu'une fois le chrono lancé.
+            'started' => $lesson->type !== 'exam' || $started !== null,
+            'remaining' => $remaining,
+            'questions' => $lesson->type !== 'exam' || $started ? Assessment::questionsFor($lesson) : [],
+            'count' => $lesson->questions()->count(),
+            'attempts' => (clone $attempts)->count(),
+            'best' => (clone $attempts)->max('score'),
             'last' => $last ? [
                 'score' => $last->score,
                 'passed' => $last->passed,
+                'pending' => $last->status === 'pending',
+                'feedback' => $last->feedback,
                 'results' => $last->answers,
                 'when' => $last->created_at->locale('fr')->diffForHumans(),
             ] : null,

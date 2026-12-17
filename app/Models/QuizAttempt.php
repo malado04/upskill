@@ -7,11 +7,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class QuizAttempt extends Model
 {
-    protected $fillable = ['user_id', 'lesson_id', 'score', 'passed', 'answers'];
+    protected $fillable = ['user_id', 'lesson_id', 'score', 'passed', 'status', 'answers', 'feedback', 'graded_by', 'graded_at'];
 
     protected function casts(): array
     {
-        return ['passed' => 'boolean', 'answers' => 'array'];
+        return ['passed' => 'boolean', 'answers' => 'array', 'graded_at' => 'datetime'];
     }
 
     public function lesson(): BelongsTo

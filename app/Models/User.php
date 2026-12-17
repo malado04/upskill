@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
-#[Fillable(['name', 'email', 'phone', 'birth_date', 'password', 'role', 'grade_id'])]
+#[Fillable(['name', 'email', 'phone', 'birth_date', 'password', 'role', 'education_level_id', 'goal_type', 'goal', 'interests'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
@@ -27,12 +27,19 @@ class User extends Authenticatable
 
     public const ROLE_PARENT = 'parent';
 
+    /** Ce que l'élève souhaite : un métier, ou préparer une formation (concours, licence…). */
+    public const GOAL_TYPES = [
+        'metier' => 'Devenir…',
+        'formation' => 'Préparer une formation',
+    ];
+
     protected function casts(): array
     {
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'birth_date' => 'date',
+            'interests' => 'array',
         ];
     }
 
@@ -98,9 +105,20 @@ class User extends Authenticatable
         return $this->hasMany(Certificate::class);
     }
 
-    public function grade(): BelongsTo
+    public function educationLevel(): BelongsTo
     {
-        return $this->belongsTo(Grade::class);
+        return $this->belongsTo(EducationLevel::class);
+    }
+
+    public function learningPaths(): BelongsToMany
+    {
+        return $this->belongsToMany(LearningPath::class)->withTimestamps();
+    }
+
+    /** Profil d'objectif renseigné (niveau et objectif). */
+    public function hasLearningProfile(): bool
+    {
+        return $this->education_level_id !== null && filled($this->goal);
     }
 
     /** Enfants suivis par ce parent. */

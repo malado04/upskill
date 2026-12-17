@@ -34,7 +34,7 @@ class ManageController extends Controller
     private function people(Request $request, array $roles, string $title, string $group): Response
     {
         $users = User::whereIn('role', $roles)
-            ->with(['grade:id,name', 'children:id,name'])
+            ->with(['educationLevel:id,name', 'children:id,name'])
             ->withCount(['enrollments', 'certificates', 'taughtCourses'])
             ->when($request->string('q')->toString(), fn ($q, $term) => $q->where(fn ($w) => $w->where('name', 'like', "%{$term}%")->orWhere('email', 'like', "%{$term}%")))
             ->orderBy('name')
@@ -56,7 +56,7 @@ class ManageController extends Controller
                     'role' => ['admin' => 'Administrateur', 'instructor' => 'Formateur', 'student' => 'Apprenant', 'parent' => 'Parent'][$u->role] ?? $u->role,
                     'detail' => $u->role === User::ROLE_PARENT
                         ? ($u->children->isNotEmpty() ? 'Parent de '.$u->children->pluck('name')->join(', ') : 'Parent')
-                        : $u->grade?->name,
+                        : collect([$u->educationLevel?->name, $u->goal])->filter()->join(' · '),
                     'courses' => $u->enrollments_count,
                     'taught' => $u->taught_courses_count,
                     'certificates' => $u->certificates_count,
