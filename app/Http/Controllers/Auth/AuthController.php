@@ -37,7 +37,9 @@ class AuthController extends Controller
 
     public function showRegister(): Response
     {
-        return Inertia::render('Auth/Register');
+        return Inertia::render('Auth/Register', [
+            'cycles' => \App\Models\Cycle::with('grades:id,cycle_id,name')->orderBy('position')->get(['id', 'name']),
+        ]);
     }
 
     public function register(Request $request): RedirectResponse
@@ -47,14 +49,22 @@ class AuthController extends Controller
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
             'phone' => ['nullable', 'string', 'max:30'],
             'password' => ['required', 'confirmed', Password::min(8)],
+            'account' => ['required', 'in:student,parent'],
+            'grade_id' => ['nullable', 'exists:grades,id'],
         ]);
 
-        $user = User::create([...$data, 'role' => User::ROLE_STUDENT]);
+        $role = $data['account'] === 'parent' ? User::ROLE_PARENT : User::ROLE_STUDENT;
+        unset($data['account']);
+        if ($role === User::ROLE_PARENT) {
+            $data['grade_id'] = null;
+        }
+
+        $user = User::create([...$data, 'role' => $role]);
 
         Auth::login($user);
         $request->session()->regenerate();
 
-        return redirect()->route('dashboard')->with('success', 'Bienvenue sur LMS Pikine Nord !');
+        return redirect($user->homeRoute())->with('success', 'Bienvenue sur LMS Pikine Nord !');
     }
 
     public function logout(Request $request): RedirectResponse

@@ -2,7 +2,7 @@
 import BrandLogo from '@/Components/BrandLogo.vue';
 import FlashMessage from '@/Components/FlashMessage.vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
-import { Award, Bell, BookOpen, ClipboardCheck, GraduationCap, LayoutGrid, LogOut, Menu, MessageSquare, Search, Shield, User } from 'lucide-vue-next';
+import { Award, Bell, BookOpen, ClipboardCheck, GraduationCap, LayoutGrid, LogOut, Menu, MessageSquare, Search, Shield, User, Users } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
 
 const page = usePage();
@@ -12,7 +12,12 @@ const search = ref('');
 
 const pending = computed(() => page.props.pendingAssignments ?? 0);
 const contact = computed(() => page.props.contact ?? {});
-const nav = computed(() => [
+const nav = computed(() => user.value?.role === 'parent' ? [
+    { label: 'Mes enfants', href: '/parent', icon: Users },
+    { label: 'Catalogue des cours', href: '/cours', icon: GraduationCap },
+    { label: 'Mes cours', href: '/espace/cours', icon: BookOpen },
+    { label: 'Mon profil', href: '/espace/profil', icon: User },
+] : [
     { label: 'Tableau de bord', href: '/espace', icon: LayoutGrid },
     { label: 'Mes cours', href: '/espace/cours', icon: GraduationCap },
     { label: 'Livres numériques', href: '/espace/livres', icon: BookOpen },
@@ -80,7 +85,7 @@ const isActive = (href) => page.url.split('?')[0] === href;
                     <span class="flex size-[42px] items-center justify-center rounded-full bg-amber-100 text-sm font-bold text-amber-700">{{ user.initials }}</span>
                     <span class="flex flex-col leading-tight">
                         <b class="text-[15px]">{{ user.name }}</b>
-                        <span class="text-[13px] text-muted">{{ user.is_admin ? 'Administrateur' : user.is_staff ? 'Formateur' : 'Apprenant' }}</span>
+                        <span class="text-[13px] text-muted">{{ user.is_admin ? 'Administrateur' : user.is_staff ? 'Formateur' : user.role === 'parent' ? 'Parent' : 'Apprenant' }}</span>
                     </span>
                 </div>
             </header>

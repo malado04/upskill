@@ -37,7 +37,8 @@ const search = () => router.get(window.location.pathname, q.value ? { q: q.value
                         <tr v-for="u in users.data" :key="u.id" class="border-t border-sand-200">
                             <th scope="row" class="px-4 py-3 font-semibold">
                                 <span class="flex items-center gap-3">
-                                    <span class="flex size-9 items-center justify-center rounded-full bg-amber-100 text-xs font-bold text-amber-700">{{ u.initials }}</span>{{ u.name }}
+                                    <span class="flex size-9 items-center justify-center rounded-full bg-amber-100 text-xs font-bold text-amber-700">{{ u.initials }}</span>
+                                    <span class="flex flex-col">{{ u.name }}<span v-if="u.detail" class="text-[13px] font-normal text-muted">{{ u.detail }}</span></span>
                                 </span>
                             </th>
                             <td class="px-4 py-3">{{ u.email }}<br v-if="u.phone" /><span v-if="u.phone" class="text-muted">{{ u.phone }}</span></td>

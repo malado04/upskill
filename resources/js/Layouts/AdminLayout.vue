@@ -16,6 +16,7 @@ import {
     Menu,
     MessageSquare,
     Newspaper,
+    School,
     Settings,
     UserCog,
     Wallet,
@@ -38,7 +39,8 @@ const allGroups = [
         label: 'Formation',
         items: [
             { label: 'Cours et leçons', href: '/admin/cours', icon: BookOpen },
-            { label: 'Catégories', href: '/admin/categories', icon: FolderTree, admin: true },
+            { label: 'Niveaux et classes', href: '/admin/niveaux', icon: School, admin: true },
+            { label: 'Catégories et matières', href: '/admin/categories', icon: FolderTree, admin: true },
             { label: 'Devoirs et quiz', href: '/admin/devoirs', icon: ClipboardCheck },
             { label: 'Certificats', href: '/admin/certificats', icon: Award, admin: true },
             { label: 'Livres numériques', href: '/admin/livres', icon: BookMarked, admin: true },
@@ -47,7 +49,7 @@ const allGroups = [
     {
         label: 'Personnes',
         items: [
-            { label: 'Apprenants', href: '/admin/apprenants', icon: GraduationCap, admin: true },
+            { label: 'Apprenants et parents', href: '/admin/apprenants', icon: GraduationCap, admin: true },
             { label: 'Formateurs et staff', href: '/admin/staff', icon: UserCog, admin: true },
             { label: 'Messages', href: '/admin/messages', icon: MessageSquare, admin: true },
         ],

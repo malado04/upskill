@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Category;
 use App\Models\Certificate;
 use App\Models\Course;
+use App\Models\Cycle;
 use App\Models\Event;
 use App\Models\User;
 use Inertia\Inertia;
@@ -15,7 +16,7 @@ class HomeController extends Controller
     public function __invoke(): Response
     {
         $featured = Course::published()
-            ->with(['category', 'instructor'])
+            ->with(['category', 'instructor', 'cycle', 'grade'])
             ->withCount(['lessons', 'enrollments'])
             ->withSum('lessons', 'duration_minutes')
             ->orderByDesc('enrollments_count')
@@ -31,6 +32,9 @@ class HomeController extends Controller
             'categories' => Category::withCount(['courses' => fn ($q) => $q->published()])
                 ->orderBy('id')
                 ->get(['id', 'name', 'slug', 'color']),
+            'cycles' => Cycle::withCount(['courses' => fn ($q) => $q->published()])
+                ->orderBy('position')
+                ->get(['id', 'name', 'slug', 'short', 'ages', 'color']),
             'featured' => $featured->map->toCard(),
             'nextEvent' => Event::where('kind', 'workshop')->where('starts_at', '>=', now())->orderBy('starts_at')->first(['title', 'location', 'starts_at']),
         ]);

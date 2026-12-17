@@ -57,7 +57,7 @@ const apply = () => router.get('/admin/cours', Object.fromEntries(Object.entries
                                     <span v-else class="size-8 shrink-0 rounded-lg" :style="{ background: c.color }" />{{ c.title }}
                                 </span>
                             </th>
-                            <td class="px-4 py-3.5">{{ c.category }}</td>
+                            <td class="px-4 py-3.5">{{ c.category }}<span v-if="c.level" class="block text-[13px] text-muted">{{ c.level }}</span></td>
                             <td class="px-4 py-3.5">{{ c.instructor ?? '—' }}</td>
                             <td class="px-4 py-3.5">{{ c.lessons }}</td>
                             <td class="px-4 py-3.5">{{ c.students }}</td>

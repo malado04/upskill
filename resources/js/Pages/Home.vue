@@ -7,6 +7,7 @@ import { ArrowRight, Award } from 'lucide-vue-next';
 defineProps({
     stats: Object,
     categories: Array,
+    cycles: Array,
     featured: Array,
     nextEvent: Object,
 });
@@ -31,7 +32,7 @@ const steps = [
                     Apprenez un métier,<br />près de chez vous,<br /><span class="text-brand-600">à votre rythme.</span>
                 </h1>
                 <p class="max-w-[520px] text-lg leading-relaxed text-ink-soft sm:text-[19px]">
-                    Des formations gratuites et certifiantes pour les jeunes, les femmes et les agents de la commune. Suivez vos cours sur téléphone ou ordinateur, et obtenez votre certificat.
+                    Des cours pour chaque élève, du préscolaire à l’université, et des formations certifiantes pour les jeunes, les femmes et les agents de la commune. Sur téléphone ou ordinateur.
                 </p>
                 <div class="mt-1.5 flex flex-wrap gap-3">
                     <Link href="/cours" class="btn-primary px-6.5 py-4 text-base">Découvrir les cours <ArrowRight class="size-[18px]" aria-hidden="true" /></Link>
@@ -85,11 +86,33 @@ const steps = [
             </div>
         </section>
 
-        <section class="mx-auto max-w-[1240px] px-6 pt-6 pb-16">
-            <h2 class="sr-only">Catégories</h2>
+        <section class="mx-auto max-w-[1240px] px-6 pt-6 pb-12">
+            <div class="mb-6">
+                <h2 class="mb-2 text-[28px] font-extrabold tracking-[-0.01em] sm:text-[32px]">Du préscolaire à l’université</h2>
+                <p class="text-[17px] text-muted">Choisissez un cycle pour voir les cours de chaque classe.</p>
+            </div>
+            <div class="grid grid-cols-[repeat(auto-fit,minmax(190px,1fr))] gap-3.5">
+                <Link
+                    v-for="c in cycles"
+                    :key="c.slug"
+                    :href="`/cours?cycle=${c.slug}`"
+                    class="card card-hover flex flex-col gap-3 !rounded-2xl p-5 text-ink"
+                >
+                    <span class="font-display flex size-12 items-center justify-center rounded-xl text-xl font-extrabold text-ink" :style="{ background: c.color }" aria-hidden="true">{{ c.name.charAt(0) }}</span>
+                    <span class="flex flex-col gap-0.5">
+                        <span class="text-[16px] font-bold">{{ c.name }}</span>
+                        <span class="text-[13px] text-muted">{{ c.short }} · {{ c.ages }}</span>
+                        <span class="text-[13px] font-semibold text-brand-600">{{ c.courses_count }} cours</span>
+                    </span>
+                </Link>
+            </div>
+        </section>
+
+        <section class="mx-auto max-w-[1240px] px-6 pb-16">
+            <h2 class="mb-4 text-xl font-bold">Par matière</h2>
             <div class="grid grid-cols-[repeat(auto-fit,minmax(180px,1fr))] gap-3.5">
                 <Link
-                    v-for="cat in categories"
+                    v-for="cat in categories.filter((c) => c.courses_count > 0)"
                     :key="cat.slug"
                     :href="`/cours?categories[]=${cat.slug}`"
                     class="card card-hover flex items-center gap-3.5 !rounded-2xl p-4.5 text-ink"

@@ -79,7 +79,9 @@ class LearnerController extends Controller
     public function profile(Request $request): Response
     {
         return Inertia::render('Learner/Profile', [
-            'profile' => $request->user()->only(['name', 'email', 'phone']),
+            'profile' => $request->user()->only(['name', 'email', 'phone', 'grade_id']),
+            'isStudent' => $request->user()->role === \App\Models\User::ROLE_STUDENT,
+            'cycles' => \App\Models\Cycle::with('grades:id,cycle_id,name')->orderBy('position')->get(['id', 'name']),
         ]);
     }
 
@@ -91,11 +93,15 @@ class LearnerController extends Controller
             'name' => ['required', 'string', 'max:120'],
             'email' => ['required', 'email', 'max:255', Rule::unique('users')->ignore($user->id)],
             'phone' => ['nullable', 'string', 'max:30'],
+            'grade_id' => ['nullable', 'exists:grades,id'],
             'current_password' => ['nullable', 'required_with:password', 'current_password'],
             'password' => ['nullable', 'confirmed', Password::min(8)],
         ]);
 
         $user->fill(collect($data)->only(['name', 'email', 'phone'])->all());
+        if ($user->role === \App\Models\User::ROLE_STUDENT && $request->has('grade_id')) {
+            $user->grade_id = $data['grade_id'] ?? null;
+        }
         if (! empty($data['password'])) {
             $user->password = $data['password'];
         }

@@ -23,7 +23,7 @@ class ManageController extends Controller
 {
     public function students(Request $request): Response
     {
-        return $this->people($request, [User::ROLE_STUDENT], 'Apprenants', 'Personnes');
+        return $this->people($request, [User::ROLE_STUDENT, User::ROLE_PARENT], 'Apprenants et parents', 'Personnes');
     }
 
     public function staff(Request $request): Response
@@ -34,6 +34,7 @@ class ManageController extends Controller
     private function people(Request $request, array $roles, string $title, string $group): Response
     {
         $users = User::whereIn('role', $roles)
+            ->with(['grade:id,name', 'children:id,name'])
             ->withCount(['enrollments', 'certificates', 'taughtCourses'])
             ->when($request->string('q')->toString(), fn ($q, $term) => $q->where(fn ($w) => $w->where('name', 'like', "%{$term}%")->orWhere('email', 'like', "%{$term}%")))
             ->orderBy('name')
@@ -43,7 +44,7 @@ class ManageController extends Controller
         return Inertia::render('Admin/People', [
             'title' => $title,
             'group' => $group,
-            'staff' => $roles !== [User::ROLE_STUDENT],
+            'staff' => ! in_array(User::ROLE_STUDENT, $roles, true),
             'filters' => ['q' => $request->query('q')],
             'users' => [
                 'data' => collect($users->items())->map(fn (User $u) => [
@@ -52,7 +53,10 @@ class ManageController extends Controller
                     'initials' => $u->initials(),
                     'email' => $u->email,
                     'phone' => $u->phone,
-                    'role' => ['admin' => 'Administrateur', 'instructor' => 'Formateur', 'student' => 'Apprenant'][$u->role] ?? $u->role,
+                    'role' => ['admin' => 'Administrateur', 'instructor' => 'Formateur', 'student' => 'Apprenant', 'parent' => 'Parent'][$u->role] ?? $u->role,
+                    'detail' => $u->role === User::ROLE_PARENT
+                        ? ($u->children->isNotEmpty() ? 'Parent de '.$u->children->pluck('name')->join(', ') : 'Parent')
+                        : $u->grade?->name,
                     'courses' => $u->enrollments_count,
                     'taught' => $u->taught_courses_count,
                     'certificates' => $u->certificates_count,

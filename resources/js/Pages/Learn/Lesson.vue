@@ -7,6 +7,7 @@ import { computed, ref } from 'vue';
 const props = defineProps({
     course: Object,
     lesson: Object,
+    quiz: { type: Object, default: null },
     quizzes: Array,
     comments: Array,
     previousId: Number,
@@ -24,6 +25,27 @@ const form = useForm({});
 const commentForm = useForm({ body: '' });
 const postComment = () => commentForm.post(route('lessons.comment', props.lesson.id), { preserveScroll: true, onSuccess: () => commentForm.reset() });
 const complete = () => form.post(route('lessons.complete', props.lesson.id), { preserveScroll: false });
+
+const hasQuiz = computed(() => !!props.quiz?.questions?.length);
+const answers = ref({});
+const resetAnswers = () => {
+    answers.value = Object.fromEntries((props.quiz?.questions ?? []).map((q) => [q.id, []]));
+};
+resetAnswers();
+const choose = (q, optionId) => {
+    if (q.type === 'single') answers.value[q.id] = [optionId];
+    else {
+        const list = answers.value[q.id];
+        answers.value[q.id] = list.includes(optionId) ? list.filter((id) => id !== optionId) : [...list, optionId];
+    }
+};
+const unanswered = computed(() => (props.quiz?.questions ?? []).filter((q) => !answers.value[q.id]?.length).length);
+const quizForm = useForm({ answers: {} });
+const submitQuiz = () =>
+    quizForm
+        .transform(() => ({ answers: answers.value }))
+        .post(route('lessons.quiz', props.lesson.id), { preserveScroll: true, onSuccess: resetAnswers });
+const lastResult = (q) => props.quiz?.last?.results?.[q.id];
 
 const embedUrl = computed(() => {
     const url = props.lesson.video_url;
@@ -56,7 +78,7 @@ const embedUrl = computed(() => {
 
         <div class="flex flex-1 flex-col lg:flex-row">
             <main class="flex min-w-0 flex-1 flex-col gap-5.5 px-5 pt-7 pb-12 lg:px-8">
-                <div class="relative aspect-video max-h-[560px] w-full overflow-hidden rounded-[20px] bg-brand-700">
+                <div v-if="!hasQuiz || embedUrl" class="relative aspect-video max-h-[560px] w-full overflow-hidden rounded-[20px] bg-brand-700">
                     <iframe
                         v-if="embedUrl"
                         :src="embedUrl"
@@ -88,13 +110,59 @@ const embedUrl = computed(() => {
                     </div>
                     <div class="flex flex-wrap gap-2.5">
                         <Link v-if="previousId" :href="route('learn', [course.slug, previousId])" class="btn-secondary"><ArrowLeft class="size-4" aria-hidden="true" /> Précédente</Link>
-                        <button v-if="!lesson.done" type="button" class="btn-primary" :disabled="form.processing" @click="complete">
+                        <button v-if="!lesson.done && !hasQuiz" type="button" class="btn-primary" :disabled="form.processing" @click="complete">
                             {{ nextId ? 'Terminer et continuer' : 'Terminer le cours' }} <ArrowRight class="size-4" aria-hidden="true" />
                         </button>
                         <Link v-else-if="nextId" :href="route('learn', [course.slug, nextId])" class="btn-primary">Leçon suivante <ArrowRight class="size-4" aria-hidden="true" /></Link>
-                        <span v-else class="chip"><Check class="mr-1 size-4" aria-hidden="true" /> Leçon terminée</span>
+                        <span v-else-if="lesson.done" class="chip"><Check class="mr-1 size-4" aria-hidden="true" /> Leçon terminée</span>
                     </div>
                 </div>
+
+                <section v-if="hasQuiz" class="card flex flex-col gap-5 !rounded-[20px] p-5 sm:p-6" aria-labelledby="quiz-title">
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <h2 id="quiz-title" class="text-xl font-bold">Quiz noté automatiquement</h2>
+                            <p class="text-sm text-muted">{{ quiz.questions.length }} questions · note minimale {{ course.pass_mark }} %</p>
+                        </div>
+                        <div v-if="quiz.last" class="flex items-center gap-3 rounded-2xl px-4 py-2.5" :class="quiz.last.passed ? 'bg-brand-50 text-brand-700' : 'bg-[#FBE1D9] text-[#8A2A12]'">
+                            <span class="font-display text-2xl font-extrabold">{{ quiz.last.score }} %</span>
+                            <span class="text-sm leading-tight">
+                                <b>{{ quiz.last.passed ? 'Réussi' : 'Pas encore réussi' }}</b><br />
+                                Dernier essai {{ quiz.last.when }} · meilleur {{ quiz.best }} %
+                            </span>
+                        </div>
+                    </div>
+                    <fieldset v-for="(q, qi) in quiz.questions" :key="q.id" class="flex flex-col gap-2.5 rounded-2xl border border-sand-300 p-4">
+                        <legend class="px-1 text-[16px] font-semibold">
+                            {{ qi + 1 }}. {{ q.question }}
+                            <span class="ml-1 text-sm font-normal text-muted">({{ q.type === 'multiple' ? 'plusieurs réponses' : 'une réponse' }} · {{ q.points }} pt{{ q.points > 1 ? 's' : '' }})</span>
+                        </legend>
+                        <p v-if="lastResult(q)" class="text-sm font-semibold" :class="lastResult(q).correct ? 'text-brand-600' : 'text-[#B3261E]'">
+                            Dernier essai : {{ lastResult(q).correct ? 'bonne réponse' : 'réponse incorrecte' }}
+                        </p>
+                        <label
+                            v-for="o in q.options"
+                            :key="o.id"
+                            class="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border px-3.5 py-2.5 text-[15px]"
+                            :class="answers[q.id]?.includes(o.id) ? 'border-brand-600 bg-brand-50' : 'border-sand-300 hover:bg-sand-50'"
+                        >
+                            <input
+                                :type="q.type === 'multiple' ? 'checkbox' : 'radio'"
+                                :name="`q-${q.id}`"
+                                :checked="answers[q.id]?.includes(o.id)"
+                                class="size-[18px] accent-brand-600"
+                                @change="choose(q, o.id)"
+                            />
+                            {{ o.label }}
+                        </label>
+                    </fieldset>
+                    <div class="flex flex-wrap items-center justify-end gap-3">
+                        <span v-if="unanswered" class="text-sm text-muted">{{ unanswered }} question{{ unanswered > 1 ? 's' : '' }} sans réponse</span>
+                        <button type="button" class="btn-primary" :disabled="quizForm.processing || unanswered > 0" @click="submitQuiz">
+                            {{ quiz.attempts ? 'Réessayer le quiz' : 'Valider mes réponses' }}
+                        </button>
+                    </div>
+                </section>
 
                 <div class="flex gap-7 border-b border-sand-300" role="tablist">
                     <button
@@ -144,7 +212,7 @@ const embedUrl = computed(() => {
                             <Check v-if="q.done" class="size-5" aria-hidden="true" /><ListChecks v-else class="size-5" aria-hidden="true" />
                         </span>
                         <span class="flex flex-1 flex-col"><b class="font-semibold">{{ q.title }}</b><span class="text-sm text-muted">{{ q.module }} · {{ q.duration }}</span></span>
-                        <span class="text-sm font-semibold" :class="q.done ? 'text-brand-600' : 'text-amber-700'">{{ q.done ? 'Réussi' : 'À faire' }}</span>
+                        <span class="text-sm font-semibold" :class="q.done ? 'text-brand-600' : 'text-amber-700'">{{ q.done ? 'Réussi' : 'À faire' }}<template v-if="q.best !== null"> · {{ q.best }} %</template></span>
                     </Link>
                 </div>
                 <div v-else-if="tab === 'Discussion'" class="flex flex-col gap-4">

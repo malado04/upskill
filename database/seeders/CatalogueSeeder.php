@@ -6,7 +6,11 @@ use App\Models\Assignment;
 use App\Models\AssignmentSubmission;
 use App\Models\Category;
 use App\Models\Course;
+use App\Models\Cycle;
 use App\Models\Event;
+use App\Models\Grade;
+use App\Models\QuizAttempt;
+use App\Models\QuizQuestion;
 use App\Models\Lesson;
 use App\Models\LessonComment;
 use App\Models\User;
@@ -39,19 +43,36 @@ class CatalogueSeeder extends Seeder
             ['Langues', '#9DB8E6'],
             ['Agents municipaux', '#B9A6DB'],
             ['Santé et bien-être', '#A9D27C'],
+            ['Éveil', '#F7D488'],
+            ['Français', '#9DB8E6'],
+            ['Mathématiques', '#8FC7AE'],
+            ['Sciences', '#A9D27C'],
+            ['Histoire-Géographie', '#E9A08A'],
+            ['Anglais', '#B9A6DB'],
+            ['Physique-Chimie', '#F2C46D'],
+            ['Informatique', '#9DB8E6'],
+            ['Programmation', '#7FB7A0'],
+            ['Design', '#F0A6B9'],
+            ['Marketing', '#F5B971'],
+            ['Business', '#A7B7D9'],
         ])->mapWithKeys(fn ($c) => [$c[0] => Category::create(['name' => $c[0], 'slug' => Str::slug($c[0]), 'color' => $c[1]])]);
 
-        $instructors = collect(['Awa Diop', 'Moussa Faye', 'Fatou Sarr', 'Ibrahima Ndiaye', 'Aminata Ba', 'Khady Sow', 'Cheikh Gueye', 'Mariama Diallo', 'Ousmane Kane'])
+        $instructors = collect(['Awa Diop', 'Moussa Faye', 'Fatou Sarr', 'Ibrahima Ndiaye', 'Aminata Ba', 'Khady Sow', 'Cheikh Gueye', 'Mariama Diallo', 'Ousmane Kane', 'Ndeye Fall', 'Pape Sy', 'Dr Aissatou Mbaye'])
             ->mapWithKeys(fn ($name) => [$name => User::factory()->create([
                 'name' => $name,
                 'role' => 'instructor',
                 'email' => Str::slug($name, '.').'@example.com',
             ])]);
 
+        $cycles = Cycle::all()->keyBy('name');
+        $grades = Grade::all()->keyBy('name');
+
         $courses = [];
-        foreach ($this->catalogue() as $data) {
+        foreach ([...$this->catalogue(), ...$this->schoolCourses(), ...$this->upskillCourses()] as $data) {
             $course = Course::create([
                 'category_id' => $categories[$data['category']]->id,
+                'cycle_id' => $cycles[$data['cycle'] ?? 'Formation professionnelle']->id,
+                'grade_id' => isset($data['grade']) ? $grades[$data['grade']]->id : null,
                 'instructor_id' => $instructors[$data['instructor']]->id,
                 'title' => $data['title'],
                 'slug' => Str::slug($data['title']),
@@ -69,7 +90,7 @@ class CatalogueSeeder extends Seeder
                 $module = $course->modules()->create(['title' => $moduleTitle, 'position' => $m + 1]);
                 foreach ($lessons as $l => [$lessonTitle, $minutes]) {
                     $isQuiz = str_starts_with($lessonTitle, 'Quiz');
-                    $module->lessons()->create([
+                    $lesson = $module->lessons()->create([
                         'title' => $lessonTitle,
                         'type' => $isQuiz ? 'quiz' : 'video',
                         'duration_minutes' => $minutes,
@@ -82,6 +103,10 @@ class CatalogueSeeder extends Seeder
                             ['name' => 'Fiche récapitulative', 'type' => 'PDF', 'size' => '320 Ko'],
                         ],
                     ]);
+
+                    if ($isQuiz) {
+                        $this->seedQuestions($lesson, $data['quiz'] ?? null);
+                    }
                 }
             }
 
@@ -105,6 +130,26 @@ class CatalogueSeeder extends Seeder
                 CourseProgress::completeLesson($learner, $lesson);
             }
         }
+
+        // Un parent qui suit son enfant (élève de CM1).
+        $child = User::factory()->create([
+            'name' => 'Moussa Diallo',
+            'email' => 'eleve@example.com',
+            'grade_id' => $grades['CM1']->id,
+            'birth_date' => now()->subYears(10)->startOfYear(),
+        ]);
+        $parent = User::factory()->create(['name' => 'Fatou Diallo', 'email' => 'parent@example.com', 'role' => User::ROLE_PARENT]);
+        $parent->children()->attach($child->id, ['relationship' => 'mere']);
+        foreach (['Lecture et compréhension CM1' => 4, 'Mathématiques CM1 : les fractions' => 2] as $title => $count) {
+            $child->courses()->attach($courses[$title]->id);
+            $courses[$title]->lessons()->take($count)->get()->each(fn (Lesson $lesson) => CourseProgress::completeLesson($child, $lesson));
+        }
+        $fractionsQuiz = $courses['Mathématiques CM1 : les fractions']->lessons()->where('type', 'quiz')->first();
+        // Premier essai raté (une question sur deux), que le parent voit dans son espace.
+        QuizAttempt::create(['user_id' => $child->id, 'lesson_id' => $fractionsQuiz->id, 'score' => 50, 'passed' => false]);
+        $learnerQuiz = $courses['Initiation à l’informatique']->lessons()->where('type', 'quiz')->first();
+        QuizAttempt::create(['user_id' => $learner->id, 'lesson_id' => $learnerQuiz->id, 'score' => 100, 'passed' => true]);
+        CourseProgress::completeLesson($learner, $learnerQuiz);
 
         // Autres apprenants pour remplir le tableau de bord admin.
         User::factory(40)->create()->each(function (User $user) use ($courses) {
@@ -227,6 +272,156 @@ class CatalogueSeeder extends Seeder
                 'modules' => [
                     ['Réagir', [['Protéger, alerter, secourir', 20], ['Malaise et perte de connaissance', 25], ['Brûlures et plaies', 25], ['Quiz final', 15]]],
                 ],
+            ],
+        ];
+    }
+
+    /**
+     * QCM de démonstration : questions propres au cours si fournies, sinon génériques.
+     */
+    private function seedQuestions(Lesson $lesson, ?array $questions): void
+    {
+        $questions ??= [
+            ['As-tu bien suivi les leçons de ce module ?', ['Oui, toutes', 'Non, pas encore'], [0]],
+            ['Que faire si une notion n’est pas claire ?', ['Revoir la leçon', 'Poser une question dans la discussion', 'Abandonner le cours'], [0, 1]],
+        ];
+
+        foreach ($questions as $q => [$text, $options, $correct]) {
+            $question = QuizQuestion::create([
+                'lesson_id' => $lesson->id,
+                'question' => $text,
+                'type' => count($correct) > 1 ? 'multiple' : 'single',
+                'points' => 1,
+                'position' => $q + 1,
+            ]);
+            foreach ($options as $o => $label) {
+                $question->options()->create(['label' => $label, 'is_correct' => in_array($o, $correct, true), 'position' => $o + 1]);
+            }
+        }
+    }
+
+    /**
+     * Cours scolaires, du préscolaire à l'université.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    /**
+     * Les catégories du projet upskill d'origine : programmation, design, marketing, business.
+     */
+    private function upskillCourses(): array
+    {
+        return [
+            [
+                'title' => 'Programmer en Python pas à pas', 'cycle' => 'Supérieur', 'category' => 'Programmation', 'instructor' => 'Cheikh Gueye', 'level' => 'debutant', 'rating' => 4.8,
+                'summary' => 'Variables, conditions, boucles et fonctions : écrivez vos premiers programmes utiles.',
+                'modules' => [
+                    ['Les bases', [['Installer Python', 8], ['Variables et types', 14], ['Quiz : les bases', 8]]],
+                    ['Logique', [['Conditions', 14], ['Boucles', 16], ['Quiz final', 10]]],
+                ],
+                'quiz' => [
+                    ['Quelle instruction affiche un texte en Python ?', ['print()', 'echo', 'console.log()'], [0]],
+                    ['Lesquels sont des types de Python ?', ['int', 'str', 'varchar'], [0, 1]],
+                ],
+            ],
+            [
+                'title' => 'Créer un site web avec HTML et CSS', 'category' => 'Programmation', 'instructor' => 'Cheikh Gueye', 'level' => 'debutant', 'rating' => 4.7,
+                'summary' => 'Construisez une page web propre et adaptée au téléphone, de la structure à la mise en forme.',
+                'modules' => [['Votre première page', [['Les balises HTML', 12], ['Mettre en forme avec CSS', 14], ['Quiz du module 1', 8]]]],
+            ],
+            [
+                'title' => 'Design graphique avec Canva', 'category' => 'Design', 'instructor' => 'Khady Sow', 'level' => 'debutant', 'rating' => 4.8,
+                'summary' => 'Affiches, logos et visuels pour les réseaux sociaux : les règles de base du design.',
+                'modules' => [['Les bases du design', [['Couleurs et contrastes', 10], ['Choisir ses polices', 10], ['Quiz du design', 6]]]],
+            ],
+            [
+                'title' => 'Marketing digital pour petits commerces', 'category' => 'Marketing', 'instructor' => 'Aminata Ba', 'level' => 'intermediaire', 'rating' => 4.6, 'price' => 5000,
+                'summary' => 'Faites connaître votre activité sur WhatsApp, Facebook et Google Maps.',
+                'modules' => [['Être visible', [['Sa fiche Google Maps', 10], ['Le statut WhatsApp Business', 10], ['Quiz du marketing', 6]]]],
+            ],
+            [
+                'title' => 'Business plan : de l’idée au projet', 'cycle' => 'Supérieur', 'category' => 'Business', 'instructor' => 'Ibrahima Ndiaye', 'level' => 'intermediaire', 'rating' => 4.7,
+                'summary' => 'Étude de marché, prévisions et présentation : rédigez un business plan convaincant.',
+                'modules' => [['Construire son plan', [['L’étude de marché', 14], ['Le prévisionnel', 16], ['Quiz du business plan', 8]]]],
+            ],
+        ];
+    }
+
+    private function schoolCourses(): array
+    {
+        return [
+            [
+                'title' => 'Les couleurs et les formes', 'cycle' => 'Préscolaire', 'grade' => 'Grande section', 'category' => 'Éveil', 'instructor' => 'Ndeye Fall', 'level' => 'debutant', 'rating' => 4.9,
+                'summary' => 'Chansons, images et petits jeux pour reconnaître les couleurs et les formes, à faire avec un parent.',
+                'modules' => [['Découvrir', [['Le rond, le carré, le triangle', 6], ['Les couleurs autour de moi', 6], ['Quiz : je reconnais', 5]]]],
+                'quiz' => [
+                    ['Combien de côtés a un triangle ?', ['2', '3', '4'], [1]],
+                    ['De quelle couleur est le ciel quand il fait beau ?', ['Bleu', 'Rouge', 'Vert'], [0]],
+                ],
+            ],
+            [
+                'title' => 'Lecture et compréhension CM1', 'cycle' => 'Élémentaire', 'grade' => 'CM1', 'category' => 'Français', 'instructor' => 'Mariama Diallo', 'level' => 'debutant', 'rating' => 4.8,
+                'summary' => 'Lire un texte, repérer les personnages et répondre aux questions de compréhension.',
+                'modules' => [
+                    ['Lire un récit', [['Le titre et les personnages', 12], ['Les étapes du récit', 12], ['Quiz du module 1', 8]]],
+                    ['Comprendre', [['Trouver une information', 12], ['Les mots difficiles', 10], ['Quiz final', 10]]],
+                ],
+            ],
+            [
+                'title' => 'Mathématiques CM1 : les fractions', 'cycle' => 'Élémentaire', 'grade' => 'CM1', 'category' => 'Mathématiques', 'instructor' => 'Pape Sy', 'level' => 'debutant', 'rating' => 4.7,
+                'summary' => 'Comprendre les fractions avec des parts de gâteau, puis les comparer et les additionner.',
+                'modules' => [['Les fractions', [['Partager en parts égales', 12], ['Lire et écrire une fraction', 12], ['Quiz des fractions', 8]]]],
+                'quiz' => [
+                    ['Un gâteau est coupé en 4 parts égales. Tu en manges 1. Quelle fraction as-tu mangée ?', ['1/2', '1/4', '4/1'], [1]],
+                    ['Quelle fraction est égale à une moitié ?', ['2/4', '1/3', '3/6'], [0, 2]],
+                ],
+            ],
+            [
+                'title' => 'Sciences de la vie : le corps humain', 'cycle' => 'Moyen', 'grade' => '5e', 'category' => 'Sciences', 'instructor' => 'Ousmane Kane', 'level' => 'intermediaire', 'rating' => 4.6,
+                'summary' => 'La digestion, la respiration et la circulation du sang expliquées avec des schémas simples.',
+                'modules' => [['Les grandes fonctions', [['La digestion', 15], ['La respiration', 15], ['La circulation sanguine', 15], ['Quiz final', 10]]]],
+                'quiz' => [
+                    ['Quel organe pompe le sang dans le corps ?', ['Les poumons', 'Le cœur', 'L’estomac'], [1]],
+                    ['Où se fait l’essentiel de la digestion ?', ['Dans l’intestin grêle', 'Dans les poumons'], [0]],
+                ],
+            ],
+            [
+                'title' => 'Préparer le BFEM : histoire-géographie', 'cycle' => 'Moyen', 'grade' => '3e', 'category' => 'Histoire-Géographie', 'instructor' => 'Ibrahima Ndiaye', 'level' => 'intermediaire', 'rating' => 4.7,
+                'summary' => 'Révisions et méthodes pour réussir l’épreuve d’histoire-géographie du BFEM.',
+                'modules' => [['Révisions', [['La colonisation et les indépendances', 20], ['Le Sénégal : relief et climat', 20], ['Méthode du commentaire', 15], ['Quiz final', 15]]]],
+            ],
+            [
+                'title' => 'Physique-Chimie Terminale S : mécanique', 'cycle' => 'Secondaire', 'grade' => 'Terminale', 'category' => 'Physique-Chimie', 'instructor' => 'Dr Aissatou Mbaye', 'level' => 'avance', 'rating' => 4.8,
+                'summary' => 'Cinématique, lois de Newton et mouvements dans un champ, avec des exercices type bac.',
+                'modules' => [
+                    ['Cinématique', [['Vitesse et accélération', 25], ['Mouvements rectilignes', 25], ['Quiz du module 1', 10]]],
+                    ['Dynamique', [['Les lois de Newton', 30], ['Mouvement dans un champ uniforme', 30], ['Quiz final', 15]]],
+                ],
+                'quiz' => [
+                    ['Quelle est l’unité de l’accélération ?', ['m/s', 'm/s²', 'N'], [1]],
+                    ['Selon la 2e loi de Newton, la somme des forces est égale à :', ['m × a', 'm × v', 'a / m'], [0]],
+                ],
+            ],
+            [
+                'title' => 'Anglais : réussir l’oral', 'cycle' => 'Secondaire', 'grade' => 'Seconde', 'category' => 'Anglais', 'instructor' => 'Fatou Sarr', 'level' => 'intermediaire', 'rating' => 4.5,
+                'summary' => 'Se présenter, décrire une image et défendre une opinion en anglais.',
+                'modules' => [['Speaking', [['Introducing yourself', 15], ['Describing a picture', 15], ['Giving your opinion', 15], ['Quiz final', 10]]]],
+            ],
+            [
+                'title' => 'Algorithmique et programmation', 'cycle' => 'Supérieur', 'grade' => 'Licence 1', 'category' => 'Informatique', 'instructor' => 'Cheikh Gueye', 'level' => 'intermediaire', 'rating' => 4.7,
+                'summary' => 'Variables, conditions, boucles et fonctions, avec des exercices en Python.',
+                'modules' => [
+                    ['Bases', [['Variables et types', 30], ['Conditions', 30], ['Quiz du module 1', 10]]],
+                    ['Structures', [['Boucles', 35], ['Fonctions', 35], ['Quiz final', 15]]],
+                ],
+                'quiz' => [
+                    ['Quelle instruction répète un bloc tant qu’une condition est vraie ?', ['if', 'while', 'def'], [1]],
+                    ['Lesquels sont des types de base en Python ?', ['int', 'str', 'loop'], [0, 1]],
+                ],
+            ],
+            [
+                'title' => 'Méthodologie du mémoire', 'cycle' => 'Supérieur', 'grade' => 'Master 2', 'category' => 'Français', 'instructor' => 'Dr Aissatou Mbaye', 'level' => 'avance', 'rating' => 4.6,
+                'summary' => 'Problématique, plan, recherche documentaire et soutenance de votre mémoire.',
+                'modules' => [['Le mémoire', [['Construire sa problématique', 30], ['Bibliographie et citations', 30], ['Préparer la soutenance', 25], ['Quiz final', 10]]]],
             ],
         ];
     }

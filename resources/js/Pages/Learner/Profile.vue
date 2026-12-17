@@ -2,9 +2,9 @@
 import LearnerLayout from '@/Layouts/LearnerLayout.vue';
 import { Head, useForm } from '@inertiajs/vue3';
 
-const props = defineProps({ profile: Object });
+const props = defineProps({ profile: Object, isStudent: Boolean, cycles: { type: Array, default: () => [] } });
 
-const form = useForm({ ...props.profile, current_password: '', password: '', password_confirmation: '' });
+const form = useForm({ ...props.profile, grade_id: props.profile.grade_id ?? '', current_password: '', password: '', password_confirmation: '' });
 const submit = () => form.put('/espace/profil', { preserveScroll: true, onSuccess: () => form.reset('current_password', 'password', 'password_confirmation') });
 </script>
 
@@ -30,6 +30,16 @@ const submit = () => form.put('/espace/profil', { preserveScroll: true, onSucces
                         <label for="phone" class="field-label">Téléphone</label>
                         <input id="phone" v-model="form.phone" type="tel" class="field" autocomplete="tel" />
                     </div>
+                </div>
+                <div v-if="isStudent">
+                    <label for="grade" class="field-label">Ma classe</label>
+                    <select id="grade" v-model="form.grade_id" class="field">
+                        <option value="">Formation pour adultes ou autre</option>
+                        <optgroup v-for="c in cycles.filter((c) => c.grades.length)" :key="c.id" :label="c.name">
+                            <option v-for="g in c.grades" :key="g.id" :value="g.id">{{ g.name }}</option>
+                        </optgroup>
+                    </select>
+                    <p v-if="form.errors.grade_id" class="field-error">{{ form.errors.grade_id }}</p>
                 </div>
             </section>
             <section class="card flex flex-col gap-5 p-6">

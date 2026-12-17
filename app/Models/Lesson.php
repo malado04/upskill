@@ -32,6 +32,16 @@ class Lesson extends Model
         return $this->belongsTo(CourseModule::class, 'course_module_id');
     }
 
+    public function questions(): HasMany
+    {
+        return $this->hasMany(QuizQuestion::class)->orderBy('position');
+    }
+
+    public function attempts(): HasMany
+    {
+        return $this->hasMany(QuizAttempt::class);
+    }
+
     public function comments(): HasMany
     {
         return $this->hasMany(LessonComment::class)->latest();

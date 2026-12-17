@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Category;
 use App\Models\Course;
+use App\Models\Cycle;
 use App\Models\Lesson;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
@@ -21,7 +22,7 @@ class CourseController extends Controller
     public function index(Request $request): Response
     {
         $user = $request->user();
-        $courses = Course::with(['category:id,name,color', 'instructor:id,name'])
+        $courses = Course::with(['category:id,name,color', 'instructor:id,name', 'grade:id,name', 'cycle:id,name'])
             ->when(! $user->isAdmin(), fn ($q) => $q->where('instructor_id', $user->id))
             ->withCount(['lessons', 'enrollments'])
             ->when($request->string('q')->toString(), fn ($q, $term) => $q->where('title', 'like', "%{$term}%"))
@@ -39,6 +40,7 @@ class CourseController extends Controller
                     'category' => $c->category?->name,
                     'color' => $c->category?->color,
                     'instructor' => $c->instructor?->name,
+                    'level' => $c->grade?->name ?? $c->cycle?->name,
                     'lessons' => $c->lessons_count,
                     'students' => $c->enrollments_count,
                     'price' => $c->priceLabel(),
@@ -89,12 +91,12 @@ class CourseController extends Controller
     {
         abort_unless($request->user()->canManageCourse($course), 403);
 
-        $course->load('modules.lessons');
+        $course->load('modules.lessons.questions.options');
 
         return Inertia::render('Admin/Courses/Form', [
             ...$this->formOptions(),
             'course' => [
-                ...$course->only(['slug', 'title', 'summary', 'description', 'category_id', 'instructor_id', 'level', 'price', 'status', 'has_certificate', 'has_live_sessions', 'pass_mark']),
+                ...$course->only(['slug', 'title', 'summary', 'description', 'category_id', 'cycle_id', 'grade_id', 'instructor_id', 'level', 'price', 'status', 'has_certificate', 'has_live_sessions', 'pass_mark']),
                 'cover_url' => $course->coverUrl(),
                 'modules' => $course->modules->map(fn ($m) => [
                     'id' => $m->id,
@@ -106,6 +108,12 @@ class CourseController extends Controller
                         'duration' => $l->duration_minutes,
                         'video_url' => $l->video_url,
                         'content' => $l->content,
+                        'questions' => $l->questions->map(fn ($q) => [
+                            'question' => $q->question,
+                            'type' => $q->type,
+                            'points' => $q->points,
+                            'options' => $q->options->map(fn ($o) => ['label' => $o->label, 'is_correct' => $o->is_correct]),
+                        ]),
                     ]),
                 ]),
             ],
@@ -170,6 +178,8 @@ class CourseController extends Controller
             'summary' => ['required', 'string', 'max:300'],
             'description' => ['nullable', 'string', 'max:5000'],
             'category_id' => ['required', 'exists:categories,id'],
+            'cycle_id' => ['nullable', 'exists:cycles,id'],
+            'grade_id' => ['nullable', Rule::exists('grades', 'id')->where('cycle_id', $request->input('cycle_id'))],
             'instructor_id' => ['nullable', Rule::exists('users', 'id')->whereIn('role', [User::ROLE_ADMIN, User::ROLE_INSTRUCTOR])],
             'level' => ['required', Rule::in(array_keys(Course::LEVELS))],
             'price' => ['required', 'integer', 'min:0', 'max:10000000'],
@@ -189,6 +199,13 @@ class CourseController extends Controller
             'modules.*.lessons.*.duration' => ['required', 'integer', 'between:1,600'],
             'modules.*.lessons.*.video_url' => ['nullable', 'url:https', 'max:500'],
             'modules.*.lessons.*.content' => ['nullable', 'string', 'max:20000'],
+            'modules.*.lessons.*.questions' => ['array', 'max:50'],
+            'modules.*.lessons.*.questions.*.question' => ['required', 'string', 'max:500'],
+            'modules.*.lessons.*.questions.*.type' => ['required', 'in:single,multiple'],
+            'modules.*.lessons.*.questions.*.points' => ['required', 'integer', 'between:1,20'],
+            'modules.*.lessons.*.questions.*.options' => ['required', 'array', 'min:2', 'max:8'],
+            'modules.*.lessons.*.questions.*.options.*.label' => ['required', 'string', 'max:300'],
+            'modules.*.lessons.*.questions.*.options.*.is_correct' => ['boolean'],
         ]);
     }
 
@@ -225,11 +242,44 @@ class CourseController extends Controller
                     'position' => $l + 1,
                 ])->save();
                 $keptLessons[] = $lesson->id;
+
+                if ($lesson->type === 'quiz' && array_key_exists('questions', $lessonData)) {
+                    $this->syncQuestions($lesson, $lessonData['questions'] ?? []);
+                } elseif ($lesson->type !== 'quiz') {
+                    $lesson->questions()->delete();
+                }
             }
         }
 
         Lesson::whereIn('course_module_id', $course->modules()->select('id'))->whereNotIn('id', $keptLessons)->delete();
         $course->modules()->whereNotIn('id', $keptModules)->delete();
+    }
+
+    /**
+     * Remplace les questions du QCM d'une leçon quiz.
+     */
+    private function syncQuestions(Lesson $lesson, array $questions): void
+    {
+        $lesson->questions()->delete();
+        ksort($questions);
+
+        foreach (array_values($questions) as $q => $data) {
+            $question = $lesson->questions()->create([
+                'question' => $data['question'],
+                'type' => $data['type'],
+                'points' => $data['points'],
+                'position' => $q + 1,
+            ]);
+            $options = $data['options'];
+            ksort($options);
+            foreach (array_values($options) as $o => $option) {
+                $question->options()->create([
+                    'label' => $option['label'],
+                    'is_correct' => (bool) ($option['is_correct'] ?? false),
+                    'position' => $o + 1,
+                ]);
+            }
+        }
     }
 
     /**
@@ -260,6 +310,7 @@ class CourseController extends Controller
             'categories' => Category::orderBy('name')->get(['id', 'name']),
             'instructors' => User::whereIn('role', [User::ROLE_ADMIN, User::ROLE_INSTRUCTOR])->orderBy('name')->get(['id', 'name']),
             'levels' => Course::LEVELS,
+            'cycles' => Cycle::with('grades:id,cycle_id,name')->orderBy('position')->get(['id', 'name']),
         ];
     }
 

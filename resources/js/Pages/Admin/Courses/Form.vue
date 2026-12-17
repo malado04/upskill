@@ -9,6 +9,7 @@ const props = defineProps({
     categories: Array,
     instructors: Array,
     levels: Object,
+    cycles: Array,
     canChooseInstructor: Boolean,
     canPublish: Boolean,
 });
@@ -20,6 +21,8 @@ const form = useForm({
     summary: props.course?.summary ?? '',
     description: props.course?.description ?? '',
     category_id: props.course?.category_id ?? props.categories[0]?.id ?? '',
+    cycle_id: props.course?.cycle_id ?? '',
+    grade_id: props.course?.grade_id ?? '',
     instructor_id: props.course?.instructor_id ?? '',
     level: props.course?.level ?? 'debutant',
     price: props.course?.price ?? 0,
@@ -46,9 +49,29 @@ const removeCover = () => {
     coverPreview.value = null;
 };
 const openLesson = ref(null);
+const grades = computed(() => props.cycles.find((c) => c.id === form.cycle_id)?.grades ?? []);
+const onCycleChange = () => {
+    if (!grades.value.some((g) => g.id === form.grade_id)) form.grade_id = '';
+};
+
+const newQuestion = () => ({ question: '', type: 'single', points: 1, options: [{ label: '', is_correct: true }, { label: '', is_correct: false }] });
+const addQuestion = (l) => {
+    l.questions = l.questions ?? [];
+    l.questions.push(newQuestion());
+};
+const markCorrect = (q, oi) => {
+    if (q.type === 'single') q.options.forEach((o, i) => (o.is_correct = i === oi));
+    else q.options[oi].is_correct = !q.options[oi].is_correct;
+};
+const onTypeChange = (q) => {
+    if (q.type === 'single') {
+        const first = q.options.findIndex((o) => o.is_correct);
+        q.options.forEach((o, i) => (o.is_correct = i === Math.max(first, 0)));
+    }
+};
 
 function newLesson(title = '') {
-    return { id: null, title, type: 'video', duration: 10, video_url: '', content: '' };
+    return { id: null, title, type: 'video', duration: 10, video_url: '', content: '', questions: [] };
 }
 
 // Envoi en multipart (photo du cours) : la mise à jour passe par POST + _method=put.
@@ -163,7 +186,9 @@ const err = (key) => form.errors[key];
                                     @click="openLesson = openLesson === `${mi}-${li}` ? null : `${mi}-${li}`"
                                 >
                                     <Video class="size-4" aria-hidden="true" />
-                                    {{ openLesson === `${mi}-${li}` ? 'Masquer la vidéo et le texte' : l.video_url ? 'Vidéo ajoutée · modifier la vidéo et le texte' : 'Ajouter la vidéo et le texte' }}
+                                    <template v-if="openLesson === `${mi}-${li}`">Masquer le contenu</template>
+                                    <template v-else-if="l.type === 'quiz'">{{ l.questions?.length ? `${l.questions.length} question(s) · modifier le QCM` : 'Ajouter les questions du QCM' }}</template>
+                                    <template v-else>{{ l.video_url ? 'Vidéo ajoutée · modifier la vidéo et le texte' : 'Ajouter la vidéo et le texte' }}</template>
                                 </button>
                                 <div v-if="openLesson === `${mi}-${li}`" class="flex w-full flex-col gap-3 px-2 pb-2">
                                     <div>
@@ -174,6 +199,43 @@ const err = (key) => form.errors[key];
                                     <div>
                                         <label :for="`c-${mi}-${li}`" class="field-label">Texte de la leçon</label>
                                         <textarea :id="`c-${mi}-${li}`" v-model="l.content" rows="4" class="field" />
+                                    </div>
+                                    <div v-if="l.type === 'quiz'" class="flex flex-col gap-3 rounded-xl border border-amber-300 bg-amber-50 p-3">
+                                        <div class="flex flex-wrap items-center justify-between gap-2">
+                                            <span class="font-semibold">Questions du QCM <span class="font-normal text-muted">(noté automatiquement)</span></span>
+                                            <button type="button" class="btn-secondary !py-2" @click="addQuestion(l)"><Plus class="size-4" aria-hidden="true" /> Ajouter une question</button>
+                                        </div>
+                                        <p v-if="!l.questions?.length" class="text-sm text-muted">Sans question, l’apprenant valide ce quiz avec le bouton « Terminer ».</p>
+                                        <div v-for="(q, qi) in l.questions" :key="qi" class="flex flex-col gap-2 rounded-xl bg-white p-3">
+                                            <div class="flex flex-wrap items-center gap-2">
+                                                <label :for="`q-${mi}-${li}-${qi}`" class="sr-only">Question {{ qi + 1 }}</label>
+                                                <input :id="`q-${mi}-${li}-${qi}`" v-model="q.question" type="text" class="field min-w-[200px] flex-1 !py-2" :placeholder="`Question ${qi + 1}`" required />
+                                                <label :for="`qt-${mi}-${li}-${qi}`" class="sr-only">Type de question</label>
+                                                <select :id="`qt-${mi}-${li}-${qi}`" v-model="q.type" class="field !w-auto !py-2" @change="onTypeChange(q)">
+                                                    <option value="single">Une réponse</option>
+                                                    <option value="multiple">Plusieurs réponses</option>
+                                                </select>
+                                                <span class="flex items-center gap-1.5 text-sm text-muted">
+                                                    <label :for="`qp-${mi}-${li}-${qi}`" class="sr-only">Points</label>
+                                                    <input :id="`qp-${mi}-${li}-${qi}`" v-model.number="q.points" type="number" min="1" max="20" class="field !w-16 !py-2" /> pt
+                                                </span>
+                                                <button type="button" class="flex size-10 items-center justify-center rounded-lg text-[#B3261E] hover:bg-[#FBE1D9]" aria-label="Retirer la question" @click="l.questions.splice(qi, 1)"><Trash2 class="size-4" /></button>
+                                            </div>
+                                            <div v-for="(o, oi) in q.options" :key="oi" class="flex items-center gap-2 pl-2">
+                                                <input
+                                                    :type="q.type === 'single' ? 'radio' : 'checkbox'"
+                                                    :name="`ok-${mi}-${li}-${qi}`"
+                                                    :checked="o.is_correct"
+                                                    class="size-[18px] accent-brand-600"
+                                                    :aria-label="`Bonne réponse : choix ${oi + 1}`"
+                                                    @change="markCorrect(q, oi)"
+                                                />
+                                                <input v-model="o.label" type="text" class="field flex-1 !py-1.5" :placeholder="`Choix ${oi + 1}`" :aria-label="`Choix ${oi + 1}`" required />
+                                                <button v-if="q.options.length > 2" type="button" class="flex size-9 items-center justify-center rounded-lg hover:bg-sand-200" aria-label="Retirer ce choix" @click="q.options.splice(oi, 1)"><Trash2 class="size-3.5" /></button>
+                                            </div>
+                                            <button v-if="q.options.length < 8" type="button" class="self-start pl-2 text-sm font-semibold text-brand-600" @click="q.options.push({ label: '', is_correct: false })">+ Ajouter un choix</button>
+                                            <p v-if="err(`modules.${mi}.lessons.${li}.questions.${qi}.options`)" class="field-error">{{ err(`modules.${mi}.lessons.${li}.questions.${qi}.options`) }}</p>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
@@ -209,11 +271,27 @@ const err = (key) => form.errors[key];
                         {{ canPublish ? 'Ce cours attend votre validation : choisissez « Publié » pour le mettre en ligne.' : 'Ce cours attend la validation de l’administrateur.' }}
                     </p>
                     <div>
-                        <label for="category" class="field-label">Catégorie</label>
+                        <label for="category" class="field-label">Matière ou catégorie</label>
                         <select id="category" v-model="form.category_id" class="field">
                             <option v-for="c in categories" :key="c.id" :value="c.id">{{ c.name }}</option>
                         </select>
                         <p v-if="err('category_id')" class="field-error">{{ err('category_id') }}</p>
+                    </div>
+                    <div>
+                        <label for="cycle" class="field-label">Cycle</label>
+                        <select id="cycle" v-model="form.cycle_id" class="field" @change="onCycleChange">
+                            <option value="">Aucun (tout public)</option>
+                            <option v-for="c in cycles" :key="c.id" :value="c.id">{{ c.name }}</option>
+                        </select>
+                        <p v-if="err('cycle_id')" class="field-error">{{ err('cycle_id') }}</p>
+                    </div>
+                    <div v-if="grades.length">
+                        <label for="grade" class="field-label">Classe</label>
+                        <select id="grade" v-model="form.grade_id" class="field">
+                            <option value="">Toutes les classes du cycle</option>
+                            <option v-for="g in grades" :key="g.id" :value="g.id">{{ g.name }}</option>
+                        </select>
+                        <p v-if="err('grade_id')" class="field-error">{{ err('grade_id') }}</p>
                     </div>
                     <div v-if="canChooseInstructor">
                         <label for="instructor" class="field-label">Formateur</label>

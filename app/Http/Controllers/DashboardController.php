@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\AssignmentSubmission;
 use App\Models\Course;
 use App\Models\Event;
 use App\Models\User;
@@ -23,7 +22,7 @@ class DashboardController extends Controller
 
         $minutes = (int) $user->completedLessons()->sum('duration_minutes');
         $weekMinutes = (int) $user->completedLessons()->wherePivot('created_at', '>=', now()->startOfWeek())->sum('duration_minutes');
-        $average = AssignmentSubmission::where('user_id', $user->id)->whereNotNull('grade')->avg('grade');
+        $average = $user->quizAttempts()->avg('score');
         $completedThisMonth = $user->enrollments()->where('completed_at', '>=', now()->startOfMonth())->count();
         $next = $inProgress->where('has_certificate', true)->sortByDesc('percent')->first();
 
@@ -31,7 +30,7 @@ class DashboardController extends Controller
             'stats' => [
                 ['label' => 'Cours en cours', 'value' => (string) $inProgress->count(), 'sub' => $completedThisMonth.' terminé'.($completedThisMonth > 1 ? 's' : '').' ce mois'],
                 ['label' => 'Heures de formation', 'value' => Course::formatDuration($minutes), 'sub' => '+'.Course::formatDuration($weekMinutes).' cette semaine'],
-                ['label' => 'Moyenne aux devoirs', 'value' => $average === null ? '–' : round($average).' %', 'sub' => self::appreciation($average)],
+                ['label' => 'Moyenne aux quiz', 'value' => $average === null ? '–' : round($average).' %', 'sub' => self::appreciation($average)],
                 ['label' => 'Certificats', 'value' => (string) $user->certificates()->count(), 'sub' => $next ? 'Prochain : '.$next['title'] : 'Continuez vos cours'],
             ],
             'current' => $current,
