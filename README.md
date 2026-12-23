@@ -161,7 +161,7 @@ La visio utilise Jitsi Meet, un logiciel libre :
 
 ## Files d’attente
 
-Les alertes (e-mail, WhatsApp) partent en arrière-plan. En production, laissez tourner `php artisan queue:work`.
+Les alertes (e-mail, WhatsApp) partent en arrière-plan. En local, `.env.example` utilise `QUEUE_CONNECTION=sync` (tout part tout de suite). En production, mettez `QUEUE_CONNECTION=database` et laissez tourner `php artisan queue:work`.
 
 ## Tests
 
