@@ -34,6 +34,8 @@ Route::redirect('/espace/livres', '/livres');
 Route::get('/livres', [\App\Http\Controllers\BookController::class, 'index'])->name('ebooks');
 Route::get('/livres/{book}', [\App\Http\Controllers\BookController::class, 'show'])->name('books.show');
 Route::get('/livres/{book}/fichier', [\App\Http\Controllers\BookController::class, 'file'])->middleware('auth')->name('books.file');
+Route::get('/soutien-scolaire', [\App\Http\Controllers\TutoringController::class, 'show'])->name('tutoring.show');
+Route::post('/soutien-scolaire', [\App\Http\Controllers\TutoringController::class, 'store'])->middleware('throttle:5,1')->name('tutoring.store');
 Route::get('/actualites', [\App\Http\Controllers\NewsController::class, 'index'])->name('news.index');
 Route::get('/actualites/{news}', [\App\Http\Controllers\NewsController::class, 'show'])->name('news.show');
 foreach (['conditions' => 'Conditions d’utilisation', 'confidentialite' => 'Politique de confidentialité', 'cookies' => 'Politique des cookies'] as $slug => $title) {
@@ -117,6 +119,8 @@ Route::middleware(['auth', 'admin:staff'])->prefix('admin')->name('admin.')->gro
     Route::post('/cours/{course}/visios', [\App\Http\Controllers\LiveSessionController::class, 'store'])->middleware('throttle:20,1')->name('live.store');
     Route::put('/visios/{live}', [\App\Http\Controllers\LiveSessionController::class, 'update'])->name('live.update');
     Route::delete('/visios/{live}', [\App\Http\Controllers\LiveSessionController::class, 'destroy'])->name('live.destroy');
+    Route::get('/soutien', [\App\Http\Controllers\Admin\TutoringController::class, 'index'])->name('tutoring.index');
+    Route::put('/soutien/{tutoring}', [\App\Http\Controllers\Admin\TutoringController::class, 'update'])->name('tutoring.update');
     Route::put('/cours/{course}/dates-limites', [AdminClassroomController::class, 'deadlines'])->name('classroom.deadlines');
     Route::post('/cours/{course}/annonces', [AdminClassroomController::class, 'storeAnnouncement'])->name('classroom.announcements.store');
     Route::delete('/annonces/{announcement}', [AdminClassroomController::class, 'destroyAnnouncement'])->name('classroom.announcements.destroy');

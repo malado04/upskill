@@ -253,6 +253,13 @@ class CatalogueSeeder extends Seeder
         LessonComment::create(['lesson_id' => $wordLesson->id, 'user_id' => $instructors['Awa Diop']->id, 'body' => 'Sélectionnez tout avec Ctrl + A, puis Accueil › Paragraphe › Interligne.', 'created_at' => now()->subDay()]);
 
         $this->seedClassrooms($instructors, $categories, $levels, $child, $parent, $learner);
+        // Soutien scolaire : une demande du parent de démonstration, attribuée au maître, et une nouvelle demande à traiter.
+        \App\Models\TutoringRequest::create(['user_id' => $parent->id, 'tutor_id' => User::where('email', 'pape.sy@example.com')->value('id'), 'contact_name' => $parent->name, 'phone' => '+221 77 000 00 02',
+            'email' => $parent->email, 'child_name' => 'Awa Diallo', 'school_class' => '5e', 'school' => 'CEM de Pikine Nord', 'subjects' => ['Mathématiques', 'Anglais'],
+            'offer' => 'repetition', 'format' => 'en_ligne', 'availability' => 'Mercredi 16 h et samedi 10 h', 'status' => 'evaluation', 'notes' => 'Évaluation prévue mercredi.']);
+        \App\Models\TutoringRequest::create(['contact_name' => 'Mamadou Sarr', 'phone' => '77 123 45 67', 'child_name' => 'Binta Sarr', 'school_class' => '3e',
+            'subjects' => ['Français', 'Sciences physiques'], 'offer' => 'remise', 'format' => 'centre', 'availability' => 'Après 17 h',
+            'message' => 'Binta prépare le BFEM et a des difficultés en physique.']);
         // Code fixe pour essayer la vérification publique : /verifier-certificat/PN-DEMO2026
         \App\Models\Certificate::whereHas('user', fn ($q) => $q->where('email', 'apprenant@example.com'))->oldest('id')->first()?->update(['code' => 'PN-DEMO2026']);
 

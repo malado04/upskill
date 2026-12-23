@@ -2,12 +2,12 @@
 import AdminLayout from '@/Layouts/AdminLayout.vue';
 import LearnerLayout from '@/Layouts/LearnerLayout.vue';
 import { Head, Link } from '@inertiajs/vue3';
-import { BookOpen, Bell, ClipboardList, Sparkles, Video } from 'lucide-vue-next';
+import { BookOpen, Bell, ClipboardList, Sparkles, Video, HandHelping } from 'lucide-vue-next';
 import { computed } from 'vue';
 
 const props = defineProps({ items: Array, layout: { type: String, default: 'learner' } });
 const Layout = computed(() => (props.layout === 'admin' ? AdminLayout : LearnerLayout));
-const icons = { travail: ClipboardList, lecon: BookOpen, cours: Sparkles, visio: Video };
+const icons = { travail: ClipboardList, lecon: BookOpen, cours: Sparkles, visio: Video, soutien: HandHelping };
 </script>
 
 <template>

@@ -78,6 +78,7 @@ class ParentController extends Controller
 
         return Inertia::render('Parent/Dashboard', [
             'children' => $children,
+            'tutoring' => \App\Models\TutoringRequest::with('tutor:id,name')->where('user_id', $request->user()->id)->latest()->get()->map->toPublic(),
             'educationLevels' => EducationLevel::ordered(),
         ]);
     }

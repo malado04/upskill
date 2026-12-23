@@ -15,7 +15,8 @@ const nav = [
     { label: 'Accueil', href: '/', match: (url) => url === '/' },
     { label: 'Cours', href: '/cours', match: (url) => url.startsWith('/cours') },
     { label: 'Parcours', href: '/parcours', match: (url) => url.startsWith('/parcours') },
-    { label: 'Livres numériques', href: '/livres', match: (url) => url.startsWith('/livres') },
+    { label: 'Soutien scolaire', href: '/soutien-scolaire', match: (url) => url.startsWith('/soutien-scolaire') },
+    { label: 'Livres', href: '/livres', match: (url) => url.startsWith('/livres') },
     { label: 'Actualités', href: '/actualites', match: (url) => url.startsWith('/actualites') },
     { label: 'Contact', href: '#contact', match: () => false },
 ];
@@ -27,7 +28,7 @@ const nav = [
         <header class="sticky top-0 z-40 border-b border-sand-300 bg-white/95 backdrop-blur">
             <nav class="mx-auto flex max-w-[1240px] items-center gap-8 px-6 py-3.5">
                 <Link href="/" aria-label="Accueil LMS Pikine Nord"><BrandLogo subtitle="Formation en ligne · Mairie" /></Link>
-                <div class="hidden flex-1 items-center gap-7 text-[15px] font-medium lg:flex">
+                <div class="hidden flex-1 items-center gap-6 text-[15px] font-medium whitespace-nowrap lg:flex">
                     <Link
                         v-for="item in nav"
                         :key="item.label"

@@ -170,7 +170,7 @@ class LmsTest extends TestCase
 
     public function test_every_menu_page_renders(): void
     {
-        foreach (['/livres', '/livres/fables-choisies-de-la-fontaine', '/verifier-certificat', '/actualites', '/actualites/les-revisions-de-noel-sont-ouvertes', '/conditions', '/confidentialite', '/cookies', '/parcours', '/parcours/devenir-entrepreneur'] as $url) {
+        foreach (['/livres', '/livres/fables-choisies-de-la-fontaine', '/verifier-certificat', '/actualites', '/actualites/les-revisions-de-noel-sont-ouvertes', '/soutien-scolaire', '/conditions', '/confidentialite', '/cookies', '/parcours', '/parcours/devenir-entrepreneur'] as $url) {
             $this->get($url)->assertOk();
         }
 
@@ -180,7 +180,7 @@ class LmsTest extends TestCase
         }
 
         $this->actingAs(User::where('role', 'admin')->first());
-        foreach (['/admin', '/admin/cours', '/admin/categories', '/admin/devoirs', '/admin/certificats', '/admin/apprenants', '/admin/staff', '/admin/niveaux', '/admin/parcours', '/admin/parcours/create', '/admin/examens', '/admin/calendrier', '/admin/livres', '/admin/livres/create', '/admin/messages', '/admin/revenus', '/admin/pages', '/admin/parametres'] as $url) {
+        foreach (['/admin', '/admin/cours', '/admin/categories', '/admin/devoirs', '/admin/certificats', '/admin/apprenants', '/admin/staff', '/admin/niveaux', '/admin/parcours', '/admin/parcours/create', '/admin/examens', '/admin/calendrier', '/admin/livres', '/admin/livres/create', '/admin/messages', '/admin/revenus', '/admin/pages', '/admin/parametres', '/admin/soutien'] as $url) {
             $this->get($url)->assertOk();
         }
     }
@@ -558,6 +558,45 @@ class LmsTest extends TestCase
 
         $this->actingAs($teacher)->delete("/admin/visios/{$live->id}")->assertSessionHas('success');
         $this->assertModelMissing($live);
+    }
+
+    public function test_school_support_request_is_followed_up(): void
+    {
+        \Illuminate\Support\Facades\Notification::fake();
+        $admin = User::where('role', User::ROLE_ADMIN)->firstOrFail();
+        $teacher = User::where('email', 'pape.sy@example.com')->firstOrFail();
+        $parent = User::where('email', 'parent@example.com')->firstOrFail();
+
+        $this->get('/soutien-scolaire')->assertInertia(fn (Assert $page) => $page->component('Tutoring/Show')->where('prefill', null));
+        $this->post('/soutien-scolaire', ['contact_name' => 'X', 'phone' => 'abc', 'child_name' => 'Y', 'school_class' => '2nde', 'subjects' => [], 'offer' => 'repetition', 'format' => 'centre'])
+            ->assertSessionHasErrors(['phone', 'school_class', 'subjects']);
+
+        // Demande d'un parent connecté
+        $this->actingAs($parent)->get('/soutien-scolaire')->assertInertia(fn (Assert $page) => $page->where('prefill.contact_name', $parent->name)->where('prefill.children.0', 'Moussa Diallo'));
+        $this->post('/soutien-scolaire', ['contact_name' => $parent->name, 'phone' => '77 111 22 33', 'child_name' => 'Moussa Diallo', 'school_class' => '6e',
+            'subjects' => ['Mathématiques'], 'offer' => 'devoirs', 'format' => 'en_ligne'])->assertRedirect('/soutien-scolaire');
+        $req = \App\Models\TutoringRequest::where('child_name', 'Moussa Diallo')->firstOrFail();
+        $this->assertSame($parent->id, $req->user_id);
+        \Illuminate\Support\Facades\Notification::assertSentTo($admin, \App\Notifications\LmsAlert::class, fn ($n) => $n->type === 'soutien');
+        $this->get('/parent')->assertInertia(fn (Assert $page) => $page->where('tutoring', fn ($t) => collect($t)->contains('reference', $req->reference)));
+
+        // Le maître ne voit pas une demande qui ne lui est pas confiée
+        $this->actingAs($teacher)->get('/admin/soutien')->assertInertia(fn (Assert $page) => $page->where('requests.data', fn ($d) => ! collect($d)->contains('id', $req->id)));
+        $this->put("/admin/soutien/{$req->id}", ['status' => 'en_cours'])->assertForbidden();
+
+        // L'administrateur attribue le maître : le maître et le parent sont prévenus
+        $this->actingAs($admin)->get('/admin/soutien')->assertInertia(fn (Assert $page) => $page->component('Admin/Tutoring')->where('requests.data', fn ($d) => collect($d)->contains('id', $req->id)));
+        $this->put("/admin/soutien/{$req->id}", ['status' => 'evaluation', 'tutor_id' => $teacher->id, 'notes' => 'Appeler mardi'])->assertSessionHas('success');
+        \Illuminate\Support\Facades\Notification::assertSentTo($teacher, \App\Notifications\LmsAlert::class);
+        \Illuminate\Support\Facades\Notification::assertSentTo($parent, \App\Notifications\LmsAlert::class, fn ($n) => $n->type === 'soutien');
+        $this->put("/admin/soutien/{$req->id}", ['status' => 'evaluation', 'tutor_id' => User::where('email', 'eleve@example.com')->value('id')])->assertSessionHasErrors('tutor_id');
+
+        // Le maître suit l'élève, sans pouvoir changer le maître ; le parent ne voit pas les notes internes
+        $this->actingAs($teacher)->put("/admin/soutien/{$req->id}", ['status' => 'en_cours', 'tutor_id' => $admin->id, 'notes' => 'Séances le mercredi'])->assertSessionHas('success');
+        $this->assertSame($teacher->id, $req->fresh()->tutor_id);
+        $this->assertSame('en_cours', $req->fresh()->status);
+        $this->actingAs($parent)->get('/parent')->assertInertia(fn (Assert $page) => $page->where('tutoring', fn ($t) => ! array_key_exists('notes', collect($t)->firstWhere('reference', $req->reference))));
+        $this->get('/admin/soutien')->assertForbidden();
     }
 
     public function test_admin_publishes_news_and_changes_settings(): void

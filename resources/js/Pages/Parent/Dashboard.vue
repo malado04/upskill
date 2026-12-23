@@ -3,10 +3,10 @@ import ProgressBar from '@/Components/ProgressBar.vue';
 import SubmissionFiles from '@/Components/SubmissionFiles.vue';
 import LearnerLayout from '@/Layouts/LearnerLayout.vue';
 import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
-import { Award, BookOpen, ClipboardCheck, ListChecks, Route, Target, UserPlus } from 'lucide-vue-next';
+import { Award, BookOpen, HandHelping, ClipboardCheck, ListChecks, Route, Target, UserPlus } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
 
-const props = defineProps({ children: Array, educationLevels: { type: Array, default: () => [] } });
+const props = defineProps({ children: Array, educationLevels: { type: Array, default: () => [] }, tutoring: { type: Array, default: () => [] } });
 
 const page = usePage();
 const firstName = computed(() => page.props.auth.user?.first_name);
@@ -185,6 +185,21 @@ const scoreClass = (score) => (score === null ? 'text-muted' : score >= 70 ? 'te
                     </section>
                 </div>
             </article>
+
+            <section class="card flex flex-col gap-3 !rounded-[20px] p-6">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <h2 class="flex items-center gap-2 text-[19px] font-bold"><HandHelping class="size-5 text-brand-600" aria-hidden="true" /> Soutien scolaire</h2>
+                    <Link href="/soutien-scolaire#demande" class="btn-secondary">Demander un soutien</Link>
+                </div>
+                <p v-if="!tutoring.length" class="text-[15px] text-muted">Répétitions, aide aux devoirs ou remise à niveau pour le collège, avec un maître de la commune.</p>
+                <div v-for="t in tutoring" :key="t.reference" class="flex flex-wrap items-center gap-3 rounded-xl bg-sand-100 px-4 py-3">
+                    <span class="flex min-w-[220px] flex-1 flex-col">
+                        <b class="font-semibold">{{ t.child_name }} · {{ t.school_class }} · {{ t.offer }}</b>
+                        <span class="text-sm text-muted">{{ t.subjects.join(', ') }} · {{ t.reference }}<template v-if="t.tutor"> · avec {{ t.tutor }}</template></span>
+                    </span>
+                    <span class="rounded-full bg-white px-3 py-1 text-sm font-semibold text-brand-700">{{ t.status_label }}</span>
+                </div>
+            </section>
         </div>
     </LearnerLayout>
 </template>

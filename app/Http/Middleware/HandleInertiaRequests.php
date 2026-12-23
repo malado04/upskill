@@ -45,6 +45,16 @@ class HandleInertiaRequests extends Middleware
             'pendingAssignments' => fn () => $request->user() ? CourseProgress::pendingAssignmentsCount($request->user()) : 0,
             'unreadNotifications' => fn () => $request->user()?->unreadNotifications()->count() ?? 0,
             'unreadMessages' => fn () => $request->user() ? \App\Models\Message::unreadCount($request->user()) : 0,
+            'newTutoring' => function () use ($request) {
+                $user = $request->user();
+                if (! $user?->isStaff()) {
+                    return 0;
+                }
+
+                return \App\Models\TutoringRequest::query()
+                    ->when($user->isAdmin(), fn ($q) => $q->where('status', 'nouvelle'), fn ($q) => $q->where('tutor_id', $user->id)->where('status', 'evaluation'))
+                    ->count();
+            },
             'pendingExams' => function () use ($request) {
                 $user = $request->user();
                 if (! $user?->isStaff()) {
