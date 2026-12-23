@@ -78,6 +78,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/espace/messages', [MessageController::class, 'index'])->name('messages');
     Route::get('/admin/messages', [MessageController::class, 'index'])->middleware('admin:staff')->name('admin.messages');
     Route::post('/messages', [MessageController::class, 'store'])->middleware('throttle:30,1')->name('messages.store');
+    Route::get('/messages/{message}/fichier', [MessageController::class, 'file'])->name('messages.file');
 
     Route::post('/parcours/{path}/suivre', [PathController::class, 'follow'])->name('paths.follow');
     Route::delete('/parcours/{path}/suivre', [PathController::class, 'unfollow'])->name('paths.unfollow');

@@ -973,9 +973,39 @@ class LmsTest extends TestCase
 
         $this->actingAs($teacher)->get('/admin/messages')->assertOk()->assertInertia(fn (Assert $page) => $page
             ->where('layout', 'admin')
-            ->where('unreadMessages', 3)
-            ->has('conversations', 2));
+            ->where('unreadMessages', 4) // 3 messages privés + 1 dans le groupe de la classe
+            ->has('conversations', 2)
+            ->where('groups.0.unread', 1));
         $this->post('/messages', ['recipient_id' => $child->id, 'body' => 'Oui, le QCM compte.'])->assertRedirect("/admin/messages?avec={$child->id}");
         $this->post('/messages', ['recipient_id' => $this->learner()->id, 'body' => 'Bonjour'])->assertForbidden();
+
+        // Groupe de la classe : le maître et ses élèves, avec photos et fichiers, « vu par ».
+        Storage::fake('local');
+        $course = Course::where('join_code', 'NOEL25')->firstOrFail();
+        $this->get("/admin/messages?classe={$course->slug}")->assertInertia(fn (Assert $page) => $page
+            ->where('group.slug', $course->slug)->has('thread', 3)->where('thread.1.author', 'Moussa Diallo')->where('unreadMessages', 3));
+        $this->post('/messages', ['group' => $course->slug, 'body' => 'Voici la fiche.', 'file' => UploadedFile::fake()->image('fiche.jpg')])
+            ->assertRedirect("/admin/messages?classe={$course->slug}");
+        $message = \App\Models\Message::where('is_group', true)->latest('id')->firstOrFail();
+        Storage::disk('local')->assertExists($message->attachment_path);
+        $this->get("/messages/{$message->id}/fichier")->assertOk();
+
+        $this->actingAs($child)->get("/espace/messages?classe={$course->slug}")->assertInertia(fn (Assert $page) => $page
+            ->where('thread.3.file.image', true)->where('thread.3.body', 'Voici la fiche.'));
+        $this->actingAs($child)->get("/messages/{$message->id}/fichier")->assertOk();
+        $this->actingAs($teacher)->get("/admin/messages?classe={$course->slug}")->assertInertia(fn (Assert $page) => $page->where('thread.3.seen_by', 1));
+
+        // Hors de la classe : ni le groupe ni le fichier ; pas de fichier dangereux.
+        $stranger = $this->learner();
+        $this->actingAs($stranger)->get("/espace/messages?classe={$course->slug}")->assertForbidden();
+        $this->actingAs($stranger)->get("/messages/{$message->id}/fichier")->assertForbidden();
+        $this->actingAs($stranger)->post('/messages', ['group' => $course->slug, 'body' => 'Salut'])->assertForbidden();
+        $this->actingAs($child)->post('/messages', ['group' => $course->slug, 'file' => UploadedFile::fake()->create('virus.exe', 10, 'application/x-msdownload')])->assertSessionHasErrors('file');
+
+        // Messages privés : double coche bleue quand c'est lu.
+        $this->actingAs($child)->post('/messages', ['recipient_id' => $teacher->id, 'body' => 'Merci !']);
+        $this->actingAs($child)->get("/espace/messages?avec={$teacher->id}")->assertInertia(fn (Assert $page) => $page->where('thread', fn ($t) => collect($t)->last()['read'] === false));
+        $this->actingAs($teacher)->get("/admin/messages?avec={$child->id}");
+        $this->actingAs($child)->get("/espace/messages?avec={$teacher->id}")->assertInertia(fn (Assert $page) => $page->where('thread', fn ($t) => collect($t)->last()['read'] === true));
     }
 }

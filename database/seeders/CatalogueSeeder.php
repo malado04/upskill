@@ -441,6 +441,10 @@ class CatalogueSeeder extends Seeder
         $sub = \App\Models\AssignmentSubmission::create(['assignment_id' => $mental->id, 'user_id' => $child->id, 'answer' => '20 opérations faites en 6 minutes. J’ai hésité sur 7 × 8.', 'grade' => 80, 'graded_at' => now()->subHours(5)]);
         $sub->comments()->create(['user_id' => $teacher->id, 'body' => 'Très bien Moussa ! Révise la table de 7 et de 8, puis refais les opérations 12 à 15.', 'created_at' => now()->subHours(5)]);
         $sub->comments()->create(['user_id' => $child->id, 'body' => 'D’accord Monsieur, je refais ce soir.', 'created_at' => now()->subHours(4)]);
+        // Groupe de la classe
+        foreach ([[$teacher, 'Bonjour à tous ! Le QCM de la semaine est en ligne. Bon courage.', 26], [$child, 'Merci Monsieur, je l’ai fait ce matin.', 22], [$teacher, 'Bravo Moussa. Regarde bien la correction de la question 2.', 21]] as [$who, $body, $h]) {
+            Message::create(['sender_id' => $who->id, 'course_id' => $noel->id, 'is_group' => true, 'body' => $body, 'created_at' => now()->subHours($h)]);
+        }
         // Numéros fictifs pour la démonstration de WhatsApp
         $child->update(['phone' => '+221 77 000 00 01']);
         $parent->update(['phone' => '+221 77 000 00 02', 'whatsapp_opt_in' => true, 'whatsapp_opt_in_at' => now()->subDays(3)]);
