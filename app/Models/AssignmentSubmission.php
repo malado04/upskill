@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class AssignmentSubmission extends Model
 {
@@ -17,6 +18,11 @@ class AssignmentSubmission extends Model
     public function assignment(): BelongsTo
     {
         return $this->belongsTo(Assignment::class);
+    }
+
+    public function comments(): HasMany
+    {
+        return $this->hasMany(SubmissionComment::class)->oldest('id');
     }
 
     public function user(): BelongsTo

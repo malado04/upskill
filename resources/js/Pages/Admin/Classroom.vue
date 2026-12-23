@@ -2,7 +2,7 @@
 import ProgressBar from '@/Components/ProgressBar.vue';
 import AdminLayout from '@/Layouts/AdminLayout.vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { CalendarClock, ClipboardList, Copy, Megaphone, MessageCircle, MessageSquare, Pencil, RefreshCw, Trash2, UserPlus, Users } from 'lucide-vue-next';
+import { BarChart3, CalendarClock, ClipboardList, Copy, Megaphone, MessageCircle, MessageSquare, Pencil, RefreshCw, Trash2, UserPlus, Users } from 'lucide-vue-next';
 import { ref } from 'vue';
 
 const props = defineProps({
@@ -13,12 +13,14 @@ const props = defineProps({
     lessons: Array,
     announcements: Array,
     kinds: Object,
+    stats: Object,
 });
 
 const tabs = [
     { key: 'fil', label: 'Annonces', icon: Megaphone },
     { key: 'travaux', label: 'Travaux', icon: ClipboardList },
     { key: 'eleves', label: 'Élèves', icon: Users },
+    { key: 'resultats', label: 'Résultats', icon: BarChart3 },
 ];
 const tab = ref(new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '').get('onglet') ?? 'fil');
 const opts = { preserveScroll: true };
@@ -198,6 +200,62 @@ const inviteStatus = { pending: ['En attente', 'bg-amber-100 text-amber-700'], d
             </div>
 
             <!-- Élèves -->
+            <div v-else-if="tab === 'resultats'" class="flex flex-col gap-6">
+                <div class="flex flex-wrap gap-4">
+                    <div class="card flex flex-[1_1_160px] flex-col gap-1 !rounded-[18px] p-4"><span class="text-sm text-muted">Progression moyenne</span><b class="font-display text-2xl">{{ stats.summary.progress }} %</b></div>
+                    <div class="card flex flex-[1_1_160px] flex-col gap-1 !rounded-[18px] p-4"><span class="text-sm text-muted">Moyenne aux QCM et examens</span><b class="font-display text-2xl">{{ stats.summary.quiz ?? '–' }}<template v-if="stats.summary.quiz !== null"> %</template></b></div>
+                    <div class="card flex flex-[1_1_160px] flex-col gap-1 !rounded-[18px] p-4"><span class="text-sm text-muted">Taux de réussite</span><b class="font-display text-2xl">{{ stats.summary.success ?? '–' }}<template v-if="stats.summary.success !== null"> %</template></b></div>
+                    <div class="card flex flex-[1_1_160px] flex-col gap-1 !rounded-[18px] p-4"><span class="text-sm text-muted">Travaux rendus</span><b class="font-display text-2xl">{{ stats.summary.works ?? '–' }}<template v-if="stats.summary.works !== null"> %</template></b></div>
+                </div>
+
+                <div class="flex flex-wrap items-start gap-6">
+                    <section class="card flex min-w-0 flex-[1_1_420px] flex-col gap-3 !rounded-[18px] p-5">
+                        <h2 class="text-lg font-bold">QCM et examens</h2>
+                        <p v-if="!stats.assessments.length" class="text-muted">Pas encore de QCM ni d’examen dans ce cours.</p>
+                        <div v-for="a in stats.assessments" :key="a.title" class="flex flex-col gap-1.5 border-t border-sand-200 pt-3">
+                            <div class="flex flex-wrap items-center justify-between gap-2"><b class="font-semibold">{{ a.title }} <span class="font-normal text-muted">· {{ a.label }}</span></b><span class="text-sm text-muted">moyenne {{ a.average ?? '–' }}<template v-if="a.average !== null"> %</template></span></div>
+                            <ProgressBar :value="stats.summary.students ? Math.round((a.passed / stats.summary.students) * 100) : 0" :label="`Élèves qui ont réussi ${a.title}`" />
+                            <span class="text-sm text-muted">{{ a.passed }} réussi{{ a.passed > 1 ? 's' : '' }} sur {{ stats.summary.students }} · {{ a.done - a.passed }} à retenter · {{ a.missing }} pas encore fait</span>
+                        </div>
+                    </section>
+                    <section class="card flex min-w-0 flex-[1_1_380px] flex-col gap-3 !rounded-[18px] p-5">
+                        <h2 class="text-lg font-bold">Questions les plus ratées</h2>
+                        <p class="text-sm text-muted">À reprendre en classe ou dans une annonce.</p>
+                        <p v-if="!stats.missed.length" class="text-muted">Aucune erreur pour l’instant.</p>
+                        <div v-for="q in stats.missed" :key="q.question" class="flex items-start gap-3 border-t border-sand-200 pt-3">
+                            <span class="flex h-9 min-w-14 items-center justify-center rounded-lg bg-[#FBE1D9] px-2 text-sm font-bold text-[#A33A1C]">{{ q.rate }} %</span>
+                            <span class="flex min-w-0 flex-col text-[15px]"><b class="font-semibold">{{ q.question }}</b><span class="text-sm text-muted">{{ q.lesson }} · {{ q.wrong }} erreur{{ q.wrong > 1 ? 's' : '' }} sur {{ q.total }} réponse{{ q.total > 1 ? 's' : '' }}</span></span>
+                        </div>
+                    </section>
+                </div>
+
+                <section v-if="stats.works.length" class="card flex flex-col gap-3 !rounded-[18px] p-5">
+                    <h2 class="text-lg font-bold">Travaux</h2>
+                    <div v-for="w in stats.works" :key="w.title" class="flex flex-wrap items-center gap-3 border-t border-sand-200 pt-3 text-[15px]">
+                        <b class="min-w-[200px] flex-1 font-semibold">{{ w.title }}</b>
+                        <span class="text-muted">{{ w.submitted }} rendu{{ w.submitted > 1 ? 's' : '' }} · {{ w.missing }} manquant{{ w.missing > 1 ? 's' : '' }} · {{ w.graded }} noté{{ w.graded > 1 ? 's' : '' }}</span>
+                        <b class="w-16 text-right">{{ w.average ?? '–' }}<template v-if="w.average !== null"> %</template></b>
+                    </div>
+                </section>
+
+                <section class="card overflow-x-auto !rounded-[18px] p-5">
+                    <h2 class="mb-3 text-lg font-bold">Bilan par élève</h2>
+                    <table class="w-full min-w-[560px] text-left text-[15px]">
+                        <thead class="text-sm text-muted"><tr><th class="py-2 font-semibold">Élève</th><th class="font-semibold">Progression</th><th class="font-semibold">QCM</th><th class="font-semibold">Travaux rendus</th><th class="font-semibold">Note moyenne</th><th class="font-semibold">En retard</th></tr></thead>
+                        <tbody>
+                            <tr v-for="s in stats.students" :key="s.id" class="border-t border-sand-200">
+                                <td class="py-2.5 font-semibold">{{ s.name }}</td>
+                                <td>{{ s.progress }} %</td>
+                                <td>{{ s.quiz ?? '–' }}<template v-if="s.quiz !== null"> %</template></td>
+                                <td>{{ s.works }}</td>
+                                <td>{{ s.grades ?? '–' }}<template v-if="s.grades !== null"> %</template></td>
+                                <td :class="s.late ? 'font-semibold text-[#B3261E]' : 'text-muted'">{{ s.late }}</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    <p v-if="!stats.students.length" class="py-3 text-muted">Aucun élève inscrit.</p>
+                </section>
+            </div>
             <div v-else class="flex flex-wrap items-start gap-6">
                 <section class="card flex min-w-0 flex-[2_1_480px] flex-col !rounded-[18px] p-5">
                     <h2 class="mb-3 text-lg font-bold">Élèves inscrits ({{ students.length }})</h2>

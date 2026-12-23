@@ -413,6 +413,39 @@ class LmsTest extends TestCase
         $this->actingAs($invited)->post("/cours/{$free->slug}/inscription")->assertRedirect("/apprendre/{$free->slug}");
     }
 
+    public function test_teacher_comments_homework_and_sees_class_results(): void
+    {
+        \Illuminate\Support\Facades\Notification::fake();
+        $teacher = User::where('email', 'pape.sy@example.com')->firstOrFail();
+        $child = User::where('email', 'eleve@example.com')->firstOrFail();
+        $course = Course::where('join_code', 'NOEL25')->firstOrFail();
+        $submission = \App\Models\AssignmentSubmission::where('user_id', $child->id)->whereIn('assignment_id', $course->assignments()->select('id'))->firstOrFail();
+
+        // Le maître note avec un commentaire : l'élève est prévenu et le voit.
+        $this->actingAs($teacher)->put("/admin/rendus/{$submission->id}", ['grade' => 90, 'comment' => 'Bien mieux pour la table de 7.'])->assertSessionHas('success');
+        \Illuminate\Support\Facades\Notification::assertSentTo($child, \App\Notifications\LmsAlert::class, fn ($n) => $n->type === 'commentaire' && str_contains($n->body, '90 %'));
+        $this->actingAs($child)->get('/espace/devoirs')->assertInertia(fn (Assert $page) => $page
+            ->where('assignments', fn ($list) => collect($list)->contains(fn ($a) => $a['submission_id'] === $submission->id && collect($a['comments'])->contains('body', 'Bien mieux pour la table de 7.'))));
+
+        // L'élève répond, le maître est prévenu ; un autre élève ne peut pas écrire sur ce devoir.
+        $this->actingAs($child)->post("/rendus/{$submission->id}/commentaires", ['body' => 'Merci Monsieur !'])->assertSessionHas('success');
+        \Illuminate\Support\Facades\Notification::assertSentTo($teacher, \App\Notifications\LmsAlert::class, fn ($n) => str_contains($n->body, 'Merci Monsieur'));
+        $intruder = User::factory()->create(['role' => User::ROLE_STUDENT]);
+        $this->actingAs($intruder)->post("/rendus/{$submission->id}/commentaires", ['body' => 'Coucou'])->assertForbidden();
+        $this->actingAs($teacher)->get('/admin/devoirs')->assertInertia(fn (Assert $page) => $page
+            ->where('assignments', fn ($list) => collect($list)->flatMap(fn ($a) => $a['submissions'])->contains(fn ($s) => $s['id'] === $submission->id && collect($s['comments'])->contains('body', 'Merci Monsieur !'))));
+
+        // Résultats de la classe : la question la plus ratée remonte.
+        $this->actingAs($teacher)->get("/admin/cours/{$course->slug}/classe")->assertInertia(fn (Assert $page) => $page
+            ->where('stats.summary.students', 1)
+            ->where('stats.summary.quiz', 50)
+            ->where('stats.missed.0.question', 'Combien vaut 3/4 de 8 ?')
+            ->where('stats.missed.0.rate', 100)
+            ->where('stats.assessments.0.passed', 0)
+            ->where('stats.works.0.average', 90)
+            ->where('stats.students.0.name', 'Moussa Diallo'));
+    }
+
     public function test_parent_follows_children_and_creates_their_account(): void
     {
         $parent = User::where('email', 'parent@example.com')->firstOrFail();

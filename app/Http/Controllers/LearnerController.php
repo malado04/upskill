@@ -52,11 +52,11 @@ class LearnerController extends Controller
     {
         $user = $request->user();
 
-        $assignments = Assignment::with(['course:id,title', 'submissions' => fn ($q) => $q->where('user_id', $user->id)])
+        $assignments = Assignment::with(['course:id,title', 'submissions' => fn ($q) => $q->where('user_id', $user->id)->with('comments.author:id,name,role')])
             ->whereIn('course_id', $user->enrollments()->select('course_id'))
             ->orderByDesc('due_at')
             ->get()
-            ->map(function (Assignment $a) {
+            ->map(function (Assignment $a) use ($user) {
                 $submission = $a->submissions->first();
 
                 return [
@@ -75,6 +75,8 @@ class LearnerController extends Controller
                     },
                     'answer' => $submission?->answer,
                     'grade' => $submission?->grade,
+                    'submission_id' => $submission?->id,
+                    'comments' => $submission ? $submission->comments->map->toView($user)->values() : [],
                 ];
             });
 

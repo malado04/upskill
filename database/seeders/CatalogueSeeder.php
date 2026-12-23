@@ -424,14 +424,23 @@ class CatalogueSeeder extends Seeder
             'content' => 'Résolvez les cinq problèmes de partage, puis vérifiez avec le corrigé.', 'due_at' => now()->addDays(4)->setTime(18, 0)]);
         $quiz = $module->lessons()->create(['title' => 'QCM de la semaine', 'type' => 'quiz', 'kind' => 'cours', 'duration_minutes' => 10, 'position' => 3, 'due_at' => now()->addDays(6)->setTime(18, 0)]);
         $this->seedQuestions($quiz, [
-            ['Quelle fraction représente la moitié ?', ['1/2', '1/3', '2/3'], [0]],
-            ['Combien vaut 3/4 de 8 ?', ['4', '6', '2'], [1]],
+            ['Quelle fraction représente la moitié ?', ['1/2', '1/3', '2/3'], [0], 'La moitié, c’est une part sur deux parts égales : 1/2.'],
+            ['Combien vaut 3/4 de 8 ?', ['4', '6', '2'], [1], 'On partage 8 en 4 parts (8 ÷ 4 = 2), puis on prend 3 parts : 3 × 2 = 6.'],
         ]);
-        Assignment::create(['course_id' => $noel->id, 'user_id' => $teacher->id, 'kind' => 'exercice', 'title' => 'Calcul mental : 20 opérations',
+        $mental = Assignment::create(['course_id' => $noel->id, 'user_id' => $teacher->id, 'kind' => 'exercice', 'title' => 'Calcul mental : 20 opérations',
             'instructions' => 'Faites les 20 opérations sans calculatrice et notez votre temps.', 'due_at' => now()->addDays(3)->setTime(20, 0)]);
         $noel->announcements()->create(['user_id' => $teacher->id, 'body' => "Bienvenue dans les révisions de Noël ! Chaque jour, 20 minutes suffisent. Le TD est à rendre avant samedi.", 'created_at' => now()->subDay()]);
         $child->courses()->attach($noel->id);
         CourseInvitation::create(['course_id' => $noel->id, 'email' => $child->email, 'user_id' => $child->id, 'invited_by' => $teacher->id, 'status' => 'accepted', 'responded_at' => now()->subDays(2)]);
+        // Un essai de QCM, un devoir rendu et corrigé avec un échange, pour les statistiques de la classe.
+        $q = $quiz->questions()->with('options')->get();
+        \App\Models\QuizAttempt::create(['user_id' => $child->id, 'lesson_id' => $quiz->id, 'score' => 50, 'passed' => false, 'status' => 'graded', 'answers' => [
+            $q[0]->id => ['chosen' => [$q[0]->options[0]->id], 'correct' => true, 'points' => 1],
+            $q[1]->id => ['chosen' => [$q[1]->options[0]->id], 'correct' => false, 'points' => 0],
+        ], 'created_at' => now()->subHours(20)]);
+        $sub = \App\Models\AssignmentSubmission::create(['assignment_id' => $mental->id, 'user_id' => $child->id, 'answer' => '20 opérations faites en 6 minutes. J’ai hésité sur 7 × 8.', 'grade' => 80, 'graded_at' => now()->subHours(5)]);
+        $sub->comments()->create(['user_id' => $teacher->id, 'body' => 'Très bien Moussa ! Révise la table de 7 et de 8, puis refais les opérations 12 à 15.', 'created_at' => now()->subHours(5)]);
+        $sub->comments()->create(['user_id' => $child->id, 'body' => 'D’accord Monsieur, je refais ce soir.', 'created_at' => now()->subHours(4)]);
         // Numéros fictifs pour la démonstration de WhatsApp
         $child->update(['phone' => '+221 77 000 00 01']);
         $parent->update(['phone' => '+221 77 000 00 02', 'whatsapp_opt_in' => true, 'whatsapp_opt_in_at' => now()->subDays(3)]);

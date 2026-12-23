@@ -1,4 +1,5 @@
 <script setup>
+import CommentThread from '@/Components/CommentThread.vue';
 import LearnerLayout from '@/Layouts/LearnerLayout.vue';
 import { Head, useForm } from '@inertiajs/vue3';
 import { ref } from 'vue';
@@ -47,6 +48,11 @@ const badges = {
                     <p v-if="form.errors.answer" class="field-error">{{ form.errors.answer }}</p>
                     <button type="submit" class="btn-primary self-start" :disabled="form.processing">Envoyer</button>
                 </form>
+                <div v-if="a.submission_id" class="mt-4 flex flex-col gap-2 border-t border-sand-200 pt-4">
+                    <p v-if="a.answer" class="text-sm text-muted">Ma réponse : <span class="whitespace-pre-line text-ink-soft">{{ a.answer }}</span></p>
+                    <h3 class="text-sm font-bold">Échanges avec le maître</h3>
+                    <CommentThread :submission-id="a.submission_id" :comments="a.comments" placeholder="Poser une question au maître sur ce devoir…" />
+                </div>
             </div>
         </div>
     </LearnerLayout>

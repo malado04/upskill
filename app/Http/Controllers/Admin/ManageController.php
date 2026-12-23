@@ -126,7 +126,7 @@ class ManageController extends Controller
         $user = $request->user();
 
         return Inertia::render('Admin/Assignments', [
-            'assignments' => Assignment::with(['course:id,title', 'submissions.user:id,name'])
+            'assignments' => Assignment::with(['course:id,title', 'submissions.user:id,name', 'submissions.comments.author:id,name,role'])
                 ->when(! $user->isAdmin(), fn ($q) => $q->whereHas('course', fn ($c) => $c->where('instructor_id', $user->id)))
                 ->orderByDesc('due_at')
                 ->get()
@@ -141,6 +141,7 @@ class ManageController extends Controller
                         'answer' => $s->answer,
                         'grade' => $s->grade,
                         'sent' => $s->created_at->locale('fr')->diffForHumans(),
+                        'comments' => $s->comments->map->toView($user)->values(),
                     ]),
                 ]),
         ]);
@@ -150,10 +151,44 @@ class ManageController extends Controller
     {
         abort_unless($request->user()->canManageCourse($submission->assignment->course), 403);
 
-        $data = $request->validate(['grade' => ['required', 'integer', 'between:0,100']]);
-        $submission->update([...$data, 'graded_at' => now()]);
+        $data = $request->validate([
+            'grade' => ['required', 'integer', 'between:0,100'],
+            'comment' => ['nullable', 'string', 'max:3000'],
+        ]);
+        $submission->update(['grade' => $data['grade'], 'graded_at' => now()]);
+        if (filled($data['comment'] ?? null)) {
+            $submission->comments()->create(['user_id' => $request->user()->id, 'body' => $data['comment']]);
+        }
 
-        return back()->with('success', 'Note enregistrée.');
+        $assignment = $submission->assignment;
+        $submission->user->notify(new \App\Notifications\LmsAlert('commentaire', "Devoir corrigé : {$assignment->title}",
+            "Note : {$data['grade']} %.".(filled($data['comment'] ?? null) ? ' Commentaire du maître : '.mb_strimwidth($data['comment'], 0, 200, '…') : ''),
+            route('learner.assignments').'#devoir-'.$assignment->id));
+
+        return back()->with('success', 'Note enregistrée, l’élève est prévenu.');
+    }
+
+    /** Commentaire du maître ou de l'élève sur un devoir rendu. */
+    public function comment(Request $request, AssignmentSubmission $submission): RedirectResponse
+    {
+        $user = $request->user();
+        $isTeacher = $user->canManageCourse($submission->assignment->course);
+        abort_unless($isTeacher || $submission->user_id === $user->id, 403);
+
+        $data = $request->validate(['body' => ['required', 'string', 'max:3000']]);
+        $submission->comments()->create(['user_id' => $user->id, 'body' => $data['body']]);
+
+        $assignment = $submission->assignment;
+        $to = $isTeacher ? collect([$submission->user]) : collect([$assignment->course->instructor])->filter();
+        $url = $isTeacher ? route('learner.assignments').'#devoir-'.$assignment->id : route('admin.assignments').'#rendu-'.$submission->id;
+        foreach ($to as $recipient) {
+            if ($recipient->id !== $user->id) {
+                $recipient->notify(new \App\Notifications\LmsAlert('commentaire', "Nouveau commentaire : {$assignment->title}",
+                    "{$user->name} : ".mb_strimwidth($data['body'], 0, 200, '…'), $url));
+            }
+        }
+
+        return back()->with('success', 'Commentaire envoyé.');
     }
 
     public function certificates(): Response

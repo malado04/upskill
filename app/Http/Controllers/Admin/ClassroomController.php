@@ -98,6 +98,7 @@ class ClassroomController extends Controller
                 'when' => $a->created_at->locale('fr')->diffForHumans(),
             ]),
             'kinds' => Assignment::KINDS,
+            'stats' => \App\Support\ClassStats::for($course),
         ]);
     }
 
