@@ -1,7 +1,7 @@
 <script setup>
 import FlashMessage from '@/Components/FlashMessage.vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { ArrowLeft, ArrowRight, Award, Check, ChevronLeft, Clock, ExternalLink, FileText, Film, Image, Link2, ListChecks, MessageCircle, Play, Sparkles } from 'lucide-vue-next';
+import { ArrowLeft, ArrowRight, Award, Check, ChevronLeft, CircleCheck, CircleX, Clock, ExternalLink, FileText, Film, Image, Link2, ListChecks, MessageCircle, Play, Sparkles } from 'lucide-vue-next';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 
 const props = defineProps({
@@ -166,6 +166,29 @@ const embedUrl = computed(() => {
                         </div>
                     </div>
                     <p v-if="quiz.last?.feedback && !pending" class="rounded-xl bg-sand-100 px-4 py-3 text-[15px]"><b>Commentaire du formateur :</b> {{ quiz.last.feedback }}</p>
+
+                    <details v-if="quiz.last?.correction && !pending" class="group rounded-2xl border border-sand-300" :open="!quiz.last.passed">
+                        <summary class="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 font-semibold">
+                            <span class="flex items-center gap-2"><ListChecks class="size-5 text-brand-600" aria-hidden="true" /> Correction de mon dernier essai</span>
+                            <span class="text-sm font-normal text-muted group-open:hidden">Afficher</span>
+                            <span class="hidden text-sm font-normal text-muted group-open:inline">Masquer</span>
+                        </summary>
+                        <p v-if="!quiz.last.full_correction" class="mx-4 mb-3 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-700">
+                            Pour un examen, les bonnes réponses et les explications s’affichent une fois l’examen réussi. Voici les questions à revoir.
+                        </p>
+                        <ol class="flex flex-col">
+                            <li v-for="c in quiz.last.correction" :key="c.number" class="flex gap-3 border-t border-sand-200 px-4 py-3.5">
+                                <component :is="c.correct ? CircleCheck : CircleX" class="mt-0.5 size-5 shrink-0" :class="c.correct ? 'text-brand-600' : 'text-[#B3261E]'" :aria-label="c.correct ? 'Bonne réponse' : 'Réponse à revoir'" />
+                                <div class="flex min-w-0 flex-col gap-1 text-[15px]">
+                                    <b class="font-semibold">{{ c.number }}. {{ c.question }}</b>
+                                    <span v-if="c.type === 'open'" class="text-muted">Votre réponse : {{ c.given || '(vide)' }} · {{ c.points ?? 0 }}/{{ c.max }} pt</span>
+                                    <span v-else class="text-muted">Votre réponse : {{ c.given.length ? c.given.join(', ') : 'aucune' }}</span>
+                                    <span v-if="c.answer && !c.correct" class="font-semibold text-brand-700">Bonne réponse : {{ c.answer.join(', ') }}</span>
+                                    <span v-if="c.explanation" class="rounded-lg bg-brand-50 px-3 py-2 text-brand-900">{{ c.explanation }}</span>
+                                </div>
+                            </li>
+                        </ol>
+                    </details>
 
                     <div v-if="pending" class="text-[15px] text-muted">Votre formateur corrige les questions ouvertes. Vous verrez votre note ici dès qu’elle est prête.</div>
                     <div v-else-if="!quiz.started" class="flex flex-col items-start gap-3 rounded-2xl bg-sand-100 p-5">

@@ -122,6 +122,7 @@ class CourseController extends Controller
                         'links' => [],
                         'questions' => $l->questions->map(fn ($q) => [
                             'question' => $q->question,
+                            'explanation' => $q->explanation,
                             'type' => $q->type,
                             'points' => $q->points,
                             'options' => $q->options->map(fn ($o) => ['label' => $o->label, 'is_correct' => $o->is_correct]),
@@ -230,6 +231,7 @@ class CourseController extends Controller
             'modules.*.lessons.*.questions_sync' => ['nullable', 'boolean'],
             'modules.*.lessons.*.questions' => ['array', 'max:50'],
             'modules.*.lessons.*.questions.*.question' => ['required', 'string', 'max:1000'],
+            'modules.*.lessons.*.questions.*.explanation' => ['nullable', 'string', 'max:2000'],
             'modules.*.lessons.*.questions.*.type' => ['required', 'in:single,multiple,open'],
             'modules.*.lessons.*.questions.*.points' => ['required', 'integer', 'between:1,20'],
             'modules.*.lessons.*.questions.*.options' => ['array', 'max:8'],
@@ -339,6 +341,7 @@ class CourseController extends Controller
         foreach (array_values($questions) as $q => $data) {
             $question = $lesson->questions()->create([
                 'question' => $data['question'],
+                'explanation' => $data['explanation'] ?? null,
                 'type' => $data['type'],
                 'points' => $data['points'],
                 'position' => $q + 1,

@@ -168,6 +168,26 @@ class Course extends Model
         return self::LEVELS[$this->level] ?? $this->level;
     }
 
+    public function isPaid(): bool
+    {
+        return $this->price > 0;
+    }
+
+    /** Le cours payant est-il réglé par cet utilisateur ? */
+    public function isPaidBy(User $user): bool
+    {
+        return ! $this->isPaid() || Payment::where('user_id', $user->id)->where('course_id', $this->id)->where('status', 'paid')->exists();
+    }
+
+    /** Ouvre (ou reprend) la demande de paiement en attente de cet utilisateur. */
+    public function pendingPaymentFor(User $user): Payment
+    {
+        return Payment::firstOrCreate(
+            ['user_id' => $user->id, 'course_id' => $this->id, 'status' => 'pending'],
+            ['amount' => $this->price],
+        );
+    }
+
     public function priceLabel(): string
     {
         return $this->price > 0 ? number_format($this->price, 0, ',', ' ').' FCFA' : 'Gratuit';

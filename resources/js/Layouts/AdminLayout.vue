@@ -63,7 +63,7 @@ const allGroups = computed(() => [
     {
         label: 'Gestion',
         items: [
-            { label: 'Revenus et commandes', href: '/admin/revenus', icon: Wallet, admin: true },
+            { label: 'Revenus et paiements', href: '/admin/revenus', icon: Wallet, admin: true },
             { label: 'Actualités et pages', href: '/admin/pages', icon: Newspaper, admin: true },
             { label: 'Calendrier', href: '/admin/calendrier', icon: CalendarDays, admin: true },
             { label: 'Paramètres', href: '/admin/parametres', icon: Settings, admin: true },

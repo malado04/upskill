@@ -212,6 +212,11 @@ class CatalogueSeeder extends Seeder
         User::factory(40)->create()->each(function (User $user) use ($courses) {
             foreach (collect($courses)->where('status', 'published')->random(rand(1, 3)) as $course) {
                 $user->courses()->attach($course->id, ['created_at' => now()->subDays(rand(0, 55))]);
+                if ($course->price > 0) {
+                    $when = now()->subDays(rand(0, 55));
+                    \App\Models\Payment::create(['user_id' => $user->id, 'course_id' => $course->id, 'amount' => $course->price, 'status' => 'paid',
+                        'method' => collect(['especes', 'wave', 'orange_money'])->random(), 'paid_at' => $when, 'created_at' => $when]);
+                }
                 $course->lessons()->take(rand(0, 6))->get()
                     ->each(fn (Lesson $lesson) => $user->completedLessons()->syncWithoutDetaching([$lesson->id]));
             }
@@ -248,6 +253,9 @@ class CatalogueSeeder extends Seeder
         LessonComment::create(['lesson_id' => $wordLesson->id, 'user_id' => $instructors['Awa Diop']->id, 'body' => 'Sélectionnez tout avec Ctrl + A, puis Accueil › Paragraphe › Interligne.', 'created_at' => now()->subDay()]);
 
         $this->seedClassrooms($instructors, $categories, $levels, $child, $parent, $learner);
+
+        // Une demande de paiement en attente, à confirmer dans « Revenus et paiements ».
+        \App\Models\Payment::create(['user_id' => $learner->id, 'course_id' => $courses['Couture : patrons et finitions']->id, 'amount' => 5000, 'reference' => 'PN-DEMO25']);
 
         Event::create(['title' => 'Classe en direct : Excel', 'kind' => 'live', 'location' => 'En ligne', 'starts_at' => now()->next('Thursday')->setTime(15, 0)]);
         Event::create(['title' => 'Atelier au centre multimédia', 'kind' => 'workshop', 'location' => 'Centre multimédia', 'starts_at' => now()->next('Saturday')->setTime(10, 0)]);
@@ -496,14 +504,16 @@ class CatalogueSeeder extends Seeder
     private function seedQuestions(Lesson $lesson, ?array $questions): void
     {
         $questions ??= [
-            ['As-tu bien suivi les leçons de ce module ?', ['Oui, toutes', 'Non, pas encore'], [0]],
-            ['Que faire si une notion n’est pas claire ?', ['Revoir la leçon', 'Poser une question dans la discussion', 'Abandonner le cours'], [0, 1]],
+            ['As-tu bien suivi les leçons de ce module ?', ['Oui, toutes', 'Non, pas encore'], [0], 'Le quiz vérifie ce que vous avez vu : si vous avez sauté une leçon, revenez-y avant de continuer.'],
+            ['Que faire si une notion n’est pas claire ?', ['Revoir la leçon', 'Poser une question dans la discussion', 'Abandonner le cours'], [0, 1], 'Revoir la leçon et poser une question sont les deux bons réflexes. Abandonner n’est pas la solution : le formateur et les autres apprenants sont là pour aider.'],
         ];
 
-        foreach ($questions as $q => [$text, $options, $correct]) {
+        foreach ($questions as $q => $row) {
+            [$text, $options, $correct] = $row;
             $question = QuizQuestion::create([
                 'lesson_id' => $lesson->id,
                 'question' => $text,
+                'explanation' => $row[3] ?? null,
                 'type' => count($correct) > 1 ? 'multiple' : 'single',
                 'points' => 1,
                 'position' => $q + 1,

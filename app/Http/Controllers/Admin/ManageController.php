@@ -208,7 +208,6 @@ class ManageController extends Controller
 
     public const SECTIONS = [
         'livres' => ['title' => 'Livres numériques', 'group' => 'Formation', 'text' => 'La gestion des livres numériques sera ajoutée dans une prochaine version.'],
-        'revenus' => ['title' => 'Revenus et commandes', 'group' => 'Gestion', 'text' => 'Le suivi des paiements des cours payants sera ajouté dans une prochaine version.'],
         'pages' => ['title' => 'Actualités et pages', 'group' => 'Gestion', 'text' => 'L’édition des actualités et des pages légales sera ajoutée dans une prochaine version.'],
         'parametres' => ['title' => 'Paramètres', 'group' => 'Gestion', 'text' => 'Les paramètres de la plateforme se règlent pour l’instant dans le fichier .env.'],
     ];

@@ -124,6 +124,12 @@ class User extends Authenticatable
         return $this->education_level_id !== null && filled($this->goal);
     }
 
+    /** E-mail « Mot de passe oublié » en français, avec le lien de la plateforme. */
+    public function sendPasswordResetNotification($token): void
+    {
+        $this->notify(new \App\Notifications\ResetPasswordNotification($token));
+    }
+
     /** Enfants suivis par ce parent. */
     public function children(): BelongsToMany
     {

@@ -27,7 +27,7 @@ const id = (name) => `${name}-${props.mi}-${props.li}`;
 const err = (key) => props.errors[`modules.${props.mi}.lessons.${props.li}.${key}`];
 const isAssessment = computed(() => l.type === 'quiz' || l.type === 'exam');
 
-const newQuestion = (type = 'single') => ({ question: '', type, points: type === 'open' ? 4 : 1, options: type === 'open' ? [] : [{ label: '', is_correct: true }, { label: '', is_correct: false }] });
+const newQuestion = (type = 'single') => ({ question: '', explanation: '', type, points: type === 'open' ? 4 : 1, options: type === 'open' ? [] : [{ label: '', is_correct: true }, { label: '', is_correct: false }] });
 const markCorrect = (q, oi) => {
     if (q.type === 'single') q.options.forEach((o, i) => (o.is_correct = i === oi));
     else q.options[oi].is_correct = !q.options[oi].is_correct;
@@ -77,6 +77,7 @@ const generate = async (mode) => {
             l.questions.push(
                 ...result.questions.map((q) => ({
                     question: q.question,
+                    explanation: q.explanation ?? '',
                     type: q.type,
                     points: Math.min(20, Math.max(1, q.points || 1)),
                     options: q.type === 'open' ? [] : q.options.map((o) => ({ label: o.label, is_correct: !!o.is_correct })),
@@ -238,6 +239,8 @@ const generate = async (mode) => {
                     </div>
                     <button v-if="q.type !== 'open' && q.options.length < 8" type="button" class="self-start pl-2 text-sm font-semibold text-brand-600" @click="q.options.push({ label: '', is_correct: false })">+ Ajouter un choix</button>
                     <p v-if="err(`questions.${qi}.options`)" class="field-error">{{ err(`questions.${qi}.options`) }}</p>
+                    <label :for="id(`qe${qi}`)" class="pl-2 text-sm font-semibold">Explication de la correction <span class="font-normal text-muted">(montrée à l’élève après son essai)</span></label>
+                    <textarea :id="id(`qe${qi}`)" v-model="q.explanation" rows="2" maxlength="2000" class="field !py-2" :placeholder="q.type === 'open' ? 'Éléments attendus dans la réponse' : 'Pourquoi c’est la bonne réponse, et l’erreur à éviter'" />
                 </div>
             </div>
         </div>

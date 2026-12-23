@@ -16,7 +16,10 @@ const submit = () => form.post('/connexion', { onFinish: () => form.reset('passw
                 <p v-if="form.errors.email" class="field-error">{{ form.errors.email }}</p>
             </div>
             <div>
-                <label for="password" class="field-label">Mot de passe</label>
+                <div class="flex items-baseline justify-between gap-3">
+                    <label for="password" class="field-label">Mot de passe</label>
+                    <Link href="/mot-de-passe-oublie" class="text-sm font-semibold text-brand-600 hover:text-brand-700">Mot de passe oublié ?</Link>
+                </div>
                 <input id="password" v-model="form.password" type="password" class="field" autocomplete="current-password" required />
                 <p v-if="form.errors.password" class="field-error">{{ form.errors.password }}</p>
             </div>

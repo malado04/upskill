@@ -116,6 +116,37 @@ class Assessment
         ]);
     }
 
+    /**
+     * Correction expliquée d'un essai : réponse de l'élève, bonne réponse, explication.
+     * Pour un examen pas encore réussi, on dit seulement si chaque réponse est juste,
+     * sans donner les bonnes réponses : l'élève pourra le repasser.
+     */
+    public static function correction(QuizAttempt $attempt): array
+    {
+        $lesson = $attempt->lesson;
+        $full = $lesson->type !== 'exam' || $attempt->passed;
+        $results = $attempt->answers ?? [];
+
+        return $lesson->questions()->with('options')->get()->map(function ($q, $i) use ($results, $full) {
+            $r = $results[$q->id] ?? [];
+            $chosen = collect($r['chosen'] ?? []);
+
+            return [
+                'number' => $i + 1,
+                'question' => $q->question,
+                'type' => $q->type,
+                'correct' => $r['correct'] ?? null,
+                'points' => $r['points'] ?? null,
+                'max' => $q->points,
+                'given' => $q->type === 'open'
+                    ? ($r['text'] ?? '')
+                    : $q->options->filter(fn ($o) => $chosen->contains($o->id))->pluck('label')->values()->all(),
+                'answer' => $full && $q->type !== 'open' ? $q->options->where('is_correct', true)->pluck('label')->values()->all() : null,
+                'explanation' => $full ? $q->explanation : null,
+            ];
+        })->all();
+    }
+
     public static function examSessionKey(Lesson $lesson): string
     {
         return "exam_started.{$lesson->id}";

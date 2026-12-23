@@ -119,6 +119,7 @@ class CourseController extends Controller
                 ]),
             ],
             'enrolled' => $enrolled,
+            'pendingPayment' => $user && ! $enrolled ? \App\Models\Payment::where('user_id', $user->id)->where('course_id', $course->id)->where('status', 'pending')->value('reference') : null,
             'progress' => $enrolled ? CourseProgress::percent($user, $course) : null,
         ]);
     }
@@ -133,9 +134,26 @@ class CourseController extends Controller
             return redirect()->route('invitations.show', $invitation->token);
         }
 
+        // Cours payant : il ne s'ouvre qu'une fois le paiement confirmé.
+        if ($redirect = $this->requirePayment($request, $course)) {
+            return $redirect;
+        }
+
         Enrollment::firstOrCreate(['user_id' => $request->user()->id, 'course_id' => $course->id]);
 
         return redirect()->route('learn', $course)->with('success', 'Inscription confirmée. Bonne formation !');
+    }
+
+    /** Redirige vers la page de paiement si le cours est payant et pas encore réglé. */
+    public static function requirePayment(Request $request, Course $course): ?RedirectResponse
+    {
+        $user = $request->user();
+        if (! $course->isPaid() || $user->canManageCourse($course) || $course->isPaidBy($user)
+            || $user->enrollments()->where('course_id', $course->id)->exists()) {
+            return null;
+        }
+
+        return redirect()->route('payments.show', $course->pendingPaymentFor($user)->reference);
     }
 
     /**

@@ -49,6 +49,9 @@ class ClassroomController extends Controller
     public function accept(Request $request, string $token): RedirectResponse
     {
         $invitation = $this->pendingInvitation($request, $token);
+        if ($redirect = CourseController::requirePayment($request, $invitation->course)) {
+            return $redirect; // l'invitation reste en attente jusqu'au paiement
+        }
         Enrollment::firstOrCreate(['user_id' => $request->user()->id, 'course_id' => $invitation->course_id]);
         $invitation->update(['status' => 'accepted', 'user_id' => $request->user()->id, 'responded_at' => now()]);
         if ($invitation->phone && blank($request->user()->phone)) {
@@ -98,6 +101,9 @@ class ClassroomController extends Controller
             return back()->withErrors(['code' => 'Aucune classe ne correspond à ce code. Vérifiez-le auprès de votre maître.']);
         }
 
+        if ($redirect = CourseController::requirePayment($request, $course)) {
+            return $redirect;
+        }
         Enrollment::firstOrCreate(['user_id' => $request->user()->id, 'course_id' => $course->id]);
         $course->invitations()->pendingFor($request->user())->update(['status' => 'accepted', 'user_id' => $request->user()->id, 'responded_at' => now()]);
 

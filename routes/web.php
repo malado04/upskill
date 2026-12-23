@@ -9,6 +9,7 @@ use App\Http\Controllers\Admin\ExamController;
 use App\Http\Controllers\Admin\LevelController;
 use App\Http\Controllers\Admin\PathController as AdminPathController;
 use App\Http\Controllers\Auth\AuthController;
+use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\CertificateController;
 use App\Http\Controllers\ClassroomController;
 use App\Http\Controllers\CourseController;
@@ -43,6 +44,10 @@ Route::middleware('guest')->group(function () {
     Route::post('/connexion', [AuthController::class, 'login'])->middleware('throttle:10,1');
     Route::get('/inscription', [AuthController::class, 'showRegister'])->name('register');
     Route::post('/inscription', [AuthController::class, 'register'])->middleware('throttle:10,1');
+    Route::get('/mot-de-passe-oublie', [PasswordResetController::class, 'request'])->name('password.request');
+    Route::post('/mot-de-passe-oublie', [PasswordResetController::class, 'email'])->middleware('throttle:5,1')->name('password.email');
+    Route::get('/nouveau-mot-de-passe/{token}', [PasswordResetController::class, 'edit'])->name('password.reset');
+    Route::post('/nouveau-mot-de-passe', [PasswordResetController::class, 'update'])->middleware('throttle:10,1')->name('password.update');
 });
 Route::post('/deconnexion', [AuthController::class, 'logout'])->middleware('auth')->name('logout');
 
@@ -63,6 +68,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/invitations/{token}', [ClassroomController::class, 'showInvitation'])->name('invitations.show');
     Route::post('/invitations/{token}/accepter', [ClassroomController::class, 'accept'])->name('invitations.accept');
     Route::post('/invitations/{token}/refuser', [ClassroomController::class, 'decline'])->name('invitations.decline');
+    Route::get('/paiements/{reference}', [\App\Http\Controllers\PaymentController::class, 'show'])->name('payments.show');
+    Route::post('/paiements/{reference}/annuler', [\App\Http\Controllers\PaymentController::class, 'cancel'])->name('payments.cancel');
     Route::get('/espace/notifications', [\App\Http\Controllers\NotificationController::class, 'index'])->name('notifications');
     Route::get('/rejoindre/{code}', [ClassroomController::class, 'joinLink'])->name('classroom.join.link');
     Route::post('/rejoindre', [ClassroomController::class, 'join'])->middleware('throttle:10,1')->name('classroom.join');
@@ -117,6 +124,11 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::post('/categories', [ManageController::class, 'storeCategory']);
     Route::put('/categories/{category}', [ManageController::class, 'updateCategory'])->name('categories.update');
     Route::delete('/categories/{category}', [ManageController::class, 'destroyCategory'])->name('categories.destroy');
+
+    Route::get('/revenus', [\App\Http\Controllers\Admin\PaymentController::class, 'index'])->name('payments');
+    Route::post('/revenus/debloquer', [\App\Http\Controllers\Admin\PaymentController::class, 'grant'])->name('payments.grant');
+    Route::post('/paiements/{payment}/confirmer', [\App\Http\Controllers\Admin\PaymentController::class, 'confirm'])->name('payments.confirm');
+    Route::post('/paiements/{payment}/annuler', [\App\Http\Controllers\Admin\PaymentController::class, 'cancel'])->name('payments.cancel');
 
     Route::get('/niveaux', [LevelController::class, 'index'])->name('levels');
     Route::post('/niveaux', [LevelController::class, 'store']);

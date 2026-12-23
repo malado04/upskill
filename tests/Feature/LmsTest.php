@@ -284,6 +284,135 @@ class LmsTest extends TestCase
         $this->assertTrue($user->completedLessons()->where('lessons.id', $quiz->id)->exists());
     }
 
+    public function test_quiz_shows_an_explained_correction(): void
+    {
+        $user = User::factory()->create();
+        $course = Course::where('slug', 'mathematiques-cm1-les-fractions')->firstOrFail();
+        $quiz = $course->lessons()->where('type', 'quiz')->firstOrFail();
+        $question = $quiz->questions()->with('options')->first();
+        $question->update(['explanation' => 'Le dénominateur dit en combien de parts on coupe.']);
+        $this->actingAs($user)->post("/cours/{$course->slug}/inscription");
+
+        // Avant tout essai : aucune correction, aucune bonne réponse dans la page.
+        $this->get("/apprendre/{$course->slug}/{$quiz->id}")->assertInertia(fn (Assert $page) => $page->where('quiz.last', null));
+
+        $wrongOption = $question->options->firstWhere('is_correct', false);
+        $answers = $this->correctAnswers($quiz);
+        $answers[$question->id] = [$wrongOption->id];
+        $this->post("/lecons/{$quiz->id}/quiz", ['answers' => $answers]);
+
+        $this->get("/apprendre/{$course->slug}/{$quiz->id}")->assertInertia(fn (Assert $page) => $page
+            ->where('quiz.last.full_correction', true)
+            ->where('quiz.last.correction.0.correct', false)
+            ->where('quiz.last.correction.0.given', [$wrongOption->label])
+            ->where('quiz.last.correction.0.answer', $question->options->where('is_correct', true)->pluck('label')->values()->all())
+            ->where('quiz.last.correction.0.explanation', 'Le dénominateur dit en combien de parts on coupe.')
+            ->where('quiz.last.correction.1.correct', true));
+
+        // Pour un examen raté, ni les bonnes réponses ni les explications.
+        $examAttempt = \App\Models\QuizAttempt::create(['user_id' => $user->id, 'lesson_id' => $quiz->id, 'score' => 0, 'passed' => false, 'status' => 'graded', 'answers' => []]);
+        $quiz->update(['type' => 'exam']);
+        $rows = \App\Support\Assessment::correction($examAttempt->fresh());
+        $this->assertNull($rows[0]['answer']);
+        $this->assertNull($rows[0]['explanation']);
+
+        // Le formateur enregistre l'explication avec la question.
+        $teacher = $course->instructor;
+        $this->actingAs($teacher)->put("/admin/cours/{$course->slug}", [
+            ...$course->only(['title', 'summary', 'category_id', 'education_level_id', 'level', 'price', 'status', 'pass_mark']),
+            'modules' => [['title' => 'Bases', 'lessons' => [[
+                'title' => 'QCM', 'type' => 'quiz', 'duration' => 5,
+                'questions' => [['question' => '1/2 + 1/2 ?', 'explanation' => 'Deux moitiés font un entier.', 'type' => 'single', 'points' => 1, 'options' => [['label' => '1', 'is_correct' => true], ['label' => '2/4', 'is_correct' => false]]]],
+            ]]]],
+        ])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('quiz_questions', ['question' => '1/2 + 1/2 ?', 'explanation' => 'Deux moitiés font un entier.']);
+    }
+
+    public function test_forgotten_password_sends_a_reset_link(): void
+    {
+        \Illuminate\Support\Facades\Notification::fake();
+        $user = User::where('email', 'eleve@example.com')->firstOrFail();
+
+        $this->get('/connexion')->assertOk();
+        $this->get('/mot-de-passe-oublie')->assertInertia(fn (Assert $page) => $page->component('Auth/ForgotPassword'));
+
+        // Même message pour une adresse inconnue : on ne révèle pas qui a un compte.
+        $this->post('/mot-de-passe-oublie', ['email' => 'inconnu@example.com'])->assertSessionHas('success');
+        $this->post('/mot-de-passe-oublie', ['email' => 'ELEVE@example.com'])->assertSessionHas('success');
+
+        $token = null;
+        \Illuminate\Support\Facades\Notification::assertSentTo($user, \App\Notifications\ResetPasswordNotification::class, function ($n) use (&$token, $user) {
+            $token = $n->token;
+
+            return str_contains($n->toMail($user)->actionUrl, '/nouveau-mot-de-passe/'.$n->token);
+        });
+
+        $this->get("/nouveau-mot-de-passe/{$token}?email=eleve@example.com")->assertInertia(fn (Assert $page) => $page->component('Auth/ResetPassword')->where('email', 'eleve@example.com'));
+        $this->post('/nouveau-mot-de-passe', ['token' => 'faux', 'email' => 'eleve@example.com', 'password' => 'nouveau-mdp-1', 'password_confirmation' => 'nouveau-mdp-1'])->assertSessionHasErrors('email');
+        $this->post('/nouveau-mot-de-passe', ['token' => $token, 'email' => 'eleve@example.com', 'password' => 'nouveau-mdp-1', 'password_confirmation' => 'nouveau-mdp-1'])->assertRedirect('/connexion');
+
+        $this->post('/connexion', ['email' => 'eleve@example.com', 'password' => 'nouveau-mdp-1'])->assertRedirect();
+        $this->assertAuthenticatedAs($user);
+    }
+
+    public function test_paid_course_opens_only_after_payment(): void
+    {
+        \Illuminate\Support\Facades\Notification::fake();
+        $course = Course::where('price', '>', 0)->where('status', 'published')->firstOrFail();
+        $student = User::factory()->create(['role' => User::ROLE_STUDENT]);
+        $admin = User::where('role', User::ROLE_ADMIN)->firstOrFail();
+
+        // S'inscrire à un cours payant ouvre une demande de paiement, pas le cours.
+        $response = $this->actingAs($student)->post("/cours/{$course->slug}/inscription");
+        $payment = \App\Models\Payment::where('user_id', $student->id)->where('course_id', $course->id)->firstOrFail();
+        $response->assertRedirect("/paiements/{$payment->reference}");
+        $this->assertSame('pending', $payment->status);
+        $this->assertSame($course->price, $payment->amount);
+        $this->assertFalse($student->enrollments()->where('course_id', $course->id)->exists());
+        $this->get("/apprendre/{$course->slug}")->assertRedirect();
+        $this->get("/paiements/{$payment->reference}")->assertInertia(fn (Assert $page) => $page->component('Payments/Show')->where('payment.reference', $payment->reference));
+        $this->get("/cours/{$course->slug}")->assertInertia(fn (Assert $page) => $page->where('pendingPayment', $payment->reference));
+        // Une deuxième tentative reprend la même demande.
+        $this->post("/cours/{$course->slug}/inscription")->assertRedirect("/paiements/{$payment->reference}");
+        $this->assertSame(1, \App\Models\Payment::where('user_id', $student->id)->count());
+
+        // Un autre élève ne voit pas cette demande ; un élève ne peut pas la confirmer.
+        $other = User::factory()->create(['role' => User::ROLE_STUDENT]);
+        $this->actingAs($other)->get("/paiements/{$payment->reference}")->assertNotFound();
+        $this->actingAs($student)->post("/admin/paiements/{$payment->id}/confirmer", ['method' => 'especes'])->assertForbidden();
+
+        // L'administration confirme le paiement reçu au centre : le cours s'ouvre.
+        $this->actingAs($admin)->get('/admin/revenus')->assertInertia(fn (Assert $page) => $page->component('Admin/Payments')
+            ->where('payments.data', fn ($list) => collect($list)->contains('reference', $payment->reference)));
+        $this->actingAs($admin)->post("/admin/paiements/{$payment->id}/confirmer", ['method' => 'wave', 'provider_reference' => 'TX123'])->assertSessionHas('success');
+        $payment->refresh();
+        $this->assertSame('paid', $payment->status);
+        $this->assertSame($admin->id, $payment->confirmed_by);
+        $this->assertTrue($student->enrollments()->where('course_id', $course->id)->exists());
+        \Illuminate\Support\Facades\Notification::assertSentTo($student, \App\Notifications\LmsAlert::class, fn ($n, $channels) => $n->type === 'paiement' && ! in_array(\App\Notifications\Channels\WhatsAppChannel::class, $channels, true));
+        $this->actingAs($student)->get("/apprendre/{$course->slug}")->assertOk();
+
+        // Débloquer directement pour quelqu'un qui a payé sans demande en ligne.
+        $this->actingAs($admin)->post('/admin/revenus/debloquer', ['email' => $other->email, 'course_id' => $course->id, 'method' => 'especes'])->assertSessionHas('success');
+        $this->assertTrue($other->enrollments()->where('course_id', $course->id)->exists());
+        $this->actingAs($admin)->post('/admin/revenus/debloquer', ['email' => 'personne@example.com', 'course_id' => $course->id, 'method' => 'especes'])->assertSessionHasErrors('email');
+
+        // Une classe privée payante : l'invitation attend le paiement.
+        $teacher = User::where('email', 'pape.sy@example.com')->firstOrFail();
+        $class = Course::where('join_code', 'NOEL25')->firstOrFail();
+        $class->update(['price' => 2000]);
+        $invited = User::factory()->create(['role' => User::ROLE_STUDENT]);
+        $this->actingAs($invited)->post('/rejoindre', ['code' => 'NOEL25'])->assertRedirect();
+        $this->assertFalse($invited->enrollments()->where('course_id', $class->id)->exists());
+        $this->assertDatabaseHas('payments', ['user_id' => $invited->id, 'course_id' => $class->id, 'status' => 'pending', 'amount' => 2000]);
+        // Le maître garde l'accès à sa classe.
+        $this->actingAs($teacher)->get("/admin/cours/{$class->slug}/classe")->assertOk();
+
+        // Les cours gratuits restent ouverts tout de suite.
+        $free = Course::where('price', 0)->where('visibility', 'public')->where('status', 'published')->firstOrFail();
+        $this->actingAs($invited)->post("/cours/{$free->slug}/inscription")->assertRedirect("/apprendre/{$free->slug}");
+    }
+
     public function test_parent_follows_children_and_creates_their_account(): void
     {
         $parent = User::where('email', 'parent@example.com')->firstOrFail();

@@ -5,7 +5,7 @@ import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
 import { Award, BookOpen, CirclePlay, Clock, FileQuestion, Signal, Star, Users } from 'lucide-vue-next';
 import { computed } from 'vue';
 
-const props = defineProps({ course: Object, enrolled: Boolean, progress: Number });
+const props = defineProps({ course: Object, enrolled: Boolean, progress: Number, pendingPayment: { type: String, default: null } });
 
 const page = usePage();
 const user = computed(() => page.props.auth.user);
@@ -49,8 +49,13 @@ const enroll = () => form.post(route('courses.enroll', props.course.slug));
                         <ProgressBar :value="progress" />
                         <Link :href="route('learn', course.slug)" class="btn-primary mt-5 w-full">{{ progress > 0 ? 'Reprendre le cours' : 'Commencer le cours' }}</Link>
                     </template>
+                    <template v-else-if="user && pendingPayment">
+                        <p class="mt-3 text-[15px] text-muted">Votre demande de paiement est enregistrée. Le cours s’ouvrira dès que le paiement sera confirmé.</p>
+                        <Link :href="route('payments.show', pendingPayment)" class="btn-primary mt-4 w-full">Voir comment payer</Link>
+                    </template>
                     <template v-else-if="user">
-                        <button type="button" class="btn-primary mt-5 w-full" :disabled="form.processing" @click="enroll">S’inscrire à ce cours</button>
+                        <button type="button" class="btn-primary mt-5 w-full" :disabled="form.processing" @click="enroll">{{ course.is_free ? 'S’inscrire à ce cours' : 'Acheter ce cours' }}</button>
+                        <p v-if="!course.is_free" class="mt-2 text-center text-sm text-muted">Paiement au centre multimédia, en ligne bientôt.</p>
                     </template>
                     <template v-else>
                         <Link href="/inscription" class="btn-primary mt-5 w-full">Créer un compte pour s’inscrire</Link>

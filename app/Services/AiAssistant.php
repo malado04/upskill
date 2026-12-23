@@ -146,9 +146,11 @@ class AiAssistant
         $task = match ($mode) {
             'qcm' => "Rédige un QCM de {$count} questions pour vérifier la compréhension de cette leçon. "
                 .'Chaque question a 3 ou 4 réponses plausibles ; type « single » s’il y a une seule bonne réponse, « multiple » s’il y en a plusieurs. '
-                .'Varie les notions testées et évite les pièges sur la formulation.',
+                .'Varie les notions testées et évite les pièges sur la formulation. '
+                .'Pour chaque question, « explanation » explique en une ou deux phrases simples pourquoi la bonne réponse est juste et quelle erreur fait choisir les autres.',
             'exam' => "Rédige un sujet d’examen de {$count} questions sur ce cours : environ deux tiers de questions à choix (types « single » ou « multiple », 3 ou 4 réponses) "
-                .'et un tiers de questions ouvertes (type « open », sans réponses proposées, 2 à 5 points) qui demandent d’expliquer ou d’appliquer.',
+                .'et un tiers de questions ouvertes (type « open », sans réponses proposées, 2 à 5 points) qui demandent d’expliquer ou d’appliquer. '
+                .'Pour chaque question, « explanation » donne la correction : pourquoi la bonne réponse est juste, ou les éléments attendus pour une question ouverte.',
             'td' => 'Rédige une fiche de TD (ou de TP si le sujet s’y prête) pour s’entraîner sur cette leçon : '
                 .'une consigne générale, puis 3 à 5 exercices progressifs numérotés, puis un corrigé détaillé à la fin, séparé par la ligne « Corrigé ».',
             'resume' => 'Rédige un résumé de révision de cette leçon : 5 à 8 points essentiels, courts, à retenir, puis une phrase de conclusion.',
@@ -169,11 +171,12 @@ class AiAssistant
             'type' => 'object',
             'properties' => [
                 'question' => ['type' => 'string'],
+                'explanation' => ['type' => 'string'],
                 'type' => ['type' => 'string', 'enum' => $mode === 'exam' ? ['single', 'multiple', 'open'] : ['single', 'multiple']],
                 'points' => ['type' => 'integer'],
                 'options' => ['type' => 'array', 'items' => $option],
             ],
-            'required' => ['question', 'type', 'points', 'options'],
+            'required' => ['question', 'explanation', 'type', 'points', 'options'],
             'additionalProperties' => false,
         ];
 

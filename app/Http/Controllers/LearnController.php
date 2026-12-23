@@ -225,6 +225,8 @@ class LearnController extends Controller
                 'pending' => $last->status === 'pending',
                 'feedback' => $last->feedback,
                 'results' => $last->answers,
+                'correction' => $last->status === 'graded' ? Assessment::correction($last) : null,
+                'full_correction' => $lesson->type !== 'exam' || $last->passed,
                 'when' => $last->created_at->locale('fr')->diffForHumans(),
             ] : null,
         ];

@@ -37,7 +37,7 @@ class LmsAlert extends Notification implements ShouldQueue
         if ($notifiable->notify_email ?? true) {
             $channels[] = 'mail';
         }
-        if (($notifiable->whatsapp_opt_in ?? false) && WhatsApp::apiEnabled() && WhatsApp::normalize($notifiable->phone ?? null)) {
+        if (in_array($this->type, ['travail', 'lecon', 'cours'], true) && ($notifiable->whatsapp_opt_in ?? false) && WhatsApp::apiEnabled() && WhatsApp::normalize($notifiable->phone ?? null)) {
             $channels[] = WhatsAppChannel::class;
         }
 

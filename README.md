@@ -54,6 +54,18 @@ Les e-mails d’invitation partent avec la configuration `MAIL_*` du `.env`. Par
 
 Chaque alerte WhatsApp est facturée par Meta au tarif « utilitaire » du pays du destinataire (pour le Sénégal, zone « Reste de l’Afrique »). Seules les personnes qui ont donné leur accord dans leur profil les reçoivent ; la date de l’accord est enregistrée.
 
+### Cours payants
+
+- Un cours avec un prix ne s’ouvre qu’une fois payé. L’apprenant clique sur « Acheter ce cours » : il reçoit une **référence de paiement** (PN-XXXXXX) et les consignes pour payer au centre multimédia.
+- Dans **Revenus et paiements** (`/admin/revenus`), l’administration confirme le paiement reçu (espèces, Wave, Orange Money, virement) : le cours s’ouvre et l’apprenant est prévenu. Elle peut aussi **débloquer** un cours pour une personne (paiement reçu, bourse, accès offert).
+- Une classe privée payante fonctionne de la même façon : l’invitation attend le paiement.
+- Le paiement en ligne (Wave, Orange Money, carte) n’est pas encore branché : il le sera quand le prestataire sera choisi.
+
+### Mot de passe oublié et correction des QCM
+
+- « Mot de passe oublié ? » sur la page de connexion envoie un lien valable 60 minutes par e-mail.
+- Après chaque essai de QCM, l’apprenant voit sa réponse, la bonne réponse et l’explication écrite par le formateur (ou proposée par l’assistant IA). Pour un examen, les bonnes réponses ne s’affichent qu’une fois l’examen réussi.
+
 ### Assistant IA (facultatif)
 
 Dans l’éditeur d’une leçon, le formateur peut demander à Claude (Anthropic) un QCM, des questions d’examen, une fiche de TD/TP ou un résumé, adaptés au niveau et à l’objectif visé. Les PDF de la leçon servent de source. Rien n’est publié automatiquement : le résultat remplit le formulaire, le formateur relit puis enregistre. Aucune donnée personnelle d’élève n’est envoyée.
