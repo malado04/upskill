@@ -170,17 +170,17 @@ class LmsTest extends TestCase
 
     public function test_every_menu_page_renders(): void
     {
-        foreach (['/livres', '/conditions', '/confidentialite', '/cookies', '/parcours', '/parcours/devenir-entrepreneur'] as $url) {
+        foreach (['/livres', '/livres/fables-choisies-de-la-fontaine', '/verifier-certificat', '/conditions', '/confidentialite', '/cookies', '/parcours', '/parcours/devenir-entrepreneur'] as $url) {
             $this->get($url)->assertOk();
         }
 
         $this->actingAs($this->learner());
-        foreach (['/espace/cours', '/espace/devoirs', '/espace/certificats', '/espace/profil', '/espace/livres', '/espace/messages'] as $url) {
+        foreach (['/espace/cours', '/espace/devoirs', '/espace/certificats', '/espace/profil', '/livres', '/espace/notifications', '/espace/messages'] as $url) {
             $this->get($url)->assertOk();
         }
 
         $this->actingAs(User::where('role', 'admin')->first());
-        foreach (['/admin', '/admin/cours', '/admin/categories', '/admin/devoirs', '/admin/certificats', '/admin/apprenants', '/admin/staff', '/admin/niveaux', '/admin/parcours', '/admin/parcours/create', '/admin/examens', '/admin/calendrier', '/admin/livres', '/admin/messages', '/admin/revenus', '/admin/pages', '/admin/parametres'] as $url) {
+        foreach (['/admin', '/admin/cours', '/admin/categories', '/admin/devoirs', '/admin/certificats', '/admin/apprenants', '/admin/staff', '/admin/niveaux', '/admin/parcours', '/admin/parcours/create', '/admin/examens', '/admin/calendrier', '/admin/livres', '/admin/livres/create', '/admin/messages', '/admin/revenus', '/admin/pages', '/admin/parametres'] as $url) {
             $this->get($url)->assertOk();
         }
     }
