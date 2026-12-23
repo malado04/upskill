@@ -36,6 +36,7 @@ const isAdmin = computed(() => page.props.auth.user?.is_admin);
 
 // « admin: true » : visible seulement par les administrateurs (pas par les formateurs).
 const pendingExams = computed(() => page.props.pendingExams ?? 0);
+const unread = computed(() => page.props.unreadMessages ?? 0);
 const allGroups = computed(() => [
     { label: null, items: [{ label: 'Tableau de bord', href: '/admin', icon: LayoutGrid, exact: true, admin: true }] },
     {
@@ -56,7 +57,7 @@ const allGroups = computed(() => [
         items: [
             { label: 'Apprenants et parents', href: '/admin/apprenants', icon: GraduationCap, admin: true },
             { label: 'Formateurs et staff', href: '/admin/staff', icon: UserCog, admin: true },
-            { label: 'Messages', href: '/admin/messages', icon: MessageSquare, admin: true },
+            { label: 'Messages', href: '/admin/messages', icon: MessageSquare, badge: unread.value },
         ],
     },
     {

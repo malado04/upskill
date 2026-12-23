@@ -20,6 +20,7 @@ defineProps({
                 </g>
             </svg>
             <span class="absolute top-3.5 left-3.5 max-w-[55%] truncate rounded-lg bg-white px-2.5 py-1 text-xs font-semibold">{{ course.category }}</span>
+            <span v-if="course.program" class="absolute bottom-3.5 left-3.5 max-w-[70%] truncate rounded-lg bg-amber-300 px-2.5 py-1 text-xs font-bold text-ink">{{ course.program }}</span>
             <span v-if="course.education_level" class="absolute top-3.5 right-3.5 max-w-[45%] truncate rounded-lg bg-brand-900/85 px-2.5 py-1 text-xs font-semibold text-white">{{ course.education_level }}</span>
         </div>
         <div class="flex flex-1 flex-col gap-2.5 px-5 pt-4 pb-5">

@@ -138,6 +138,52 @@ class User extends Authenticatable
         return $this->hasMany(QuizAttempt::class);
     }
 
+    public function submissions(): HasMany
+    {
+        return $this->hasMany(AssignmentSubmission::class);
+    }
+
+    /**
+     * Peut écrire à cette personne : l'administration écrit à tous et tous lui écrivent ;
+     * un maître et un élève de l'une de ses classes ; un parent et le maître de son enfant.
+     */
+    public function canMessage(User $other): bool
+    {
+        if ($other->id === $this->id) {
+            return false;
+        }
+        if ($this->isAdmin() || $other->isAdmin()) {
+            return true;
+        }
+        [$teacher, $other2] = $this->role === self::ROLE_INSTRUCTOR ? [$this, $other] : [$other, $this];
+        if ($teacher->role !== self::ROLE_INSTRUCTOR || $other2->role === self::ROLE_INSTRUCTOR) {
+            return false;
+        }
+        $learners = $other2->role === self::ROLE_PARENT ? $other2->children()->pluck('users.id')->all() : [$other2->id];
+
+        return Enrollment::whereIn('user_id', $learners)
+            ->whereIn('course_id', $teacher->taughtCourses()->select('id'))
+            ->exists();
+    }
+
+    /**
+     * Personnes à qui l'on peut écrire, pour démarrer une conversation.
+     */
+    public function messageContacts()
+    {
+        $query = User::query()->whereKeyNot($this->id);
+
+        return match ($this->role) {
+            self::ROLE_ADMIN => $query->whereIn('role', [self::ROLE_INSTRUCTOR, self::ROLE_ADMIN]),
+            self::ROLE_INSTRUCTOR => $query->where(fn ($q) => $q->where('role', self::ROLE_ADMIN)
+                ->orWhereIn('id', Enrollment::whereIn('course_id', $this->taughtCourses()->select('id'))->select('user_id'))),
+            self::ROLE_PARENT => $query->where(fn ($q) => $q->where('role', self::ROLE_ADMIN)
+                ->orWhereIn('id', Course::whereIn('id', Enrollment::whereIn('user_id', $this->children()->select('users.id'))->select('course_id'))->select('instructor_id'))),
+            default => $query->where(fn ($q) => $q->where('role', self::ROLE_ADMIN)
+                ->orWhereIn('id', Course::whereIn('id', $this->enrollments()->select('course_id'))->select('instructor_id'))),
+        };
+    }
+
     public function taughtCourses(): HasMany
     {
         return $this->hasMany(Course::class, 'instructor_id');

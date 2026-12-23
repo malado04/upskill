@@ -34,6 +34,14 @@ class DashboardController extends Controller
                 ['label' => 'Certificats', 'value' => (string) $user->certificates()->count(), 'sub' => $next ? 'Prochain : '.$next['title'] : 'Continuez vos cours'],
             ],
             'current' => $current,
+            'invitations' => \App\Http\Controllers\ClassroomController::invitationsFor($user),
+            'classes' => $user->courses()->where('visibility', 'classe')->with('instructor:id,name', 'category:id,color')->get()->map(fn ($c) => [
+                'slug' => $c->slug,
+                'title' => $c->title,
+                'program' => $c->programLabel(),
+                'teacher' => $c->instructor?->name,
+                'color' => $c->category?->color ?? '#8FC7AE',
+            ]),
             'profile' => [
                 'complete' => $user->hasLearningProfile(),
                 'goal' => $user->goal,

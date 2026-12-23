@@ -65,7 +65,7 @@ const apply = () => router.get('/admin/cours', Object.fromEntries(Object.entries
                             <td class="px-4 py-3.5">
                                 <StatusBadge :status="c.status" />
                             </td>
-                            <td class="px-4 py-3.5 text-right"><Link :href="`/admin/cours/${c.slug}/edit`" class="font-semibold text-brand-600 hover:text-brand-700">Modifier</Link></td>
+                            <td class="px-4 py-3.5 text-right whitespace-nowrap"><Link :href="`/admin/cours/${c.slug}/classe`" class="mr-4 font-semibold text-brand-600 hover:text-brand-700">Classe</Link><Link :href="`/admin/cours/${c.slug}/edit`" class="font-semibold text-brand-600 hover:text-brand-700">Modifier</Link></td>
                         </tr>
                     </tbody>
                 </table>

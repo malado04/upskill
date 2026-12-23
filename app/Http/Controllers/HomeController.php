@@ -16,7 +16,7 @@ class HomeController extends Controller
 {
     public function __invoke(): Response
     {
-        $featured = Course::published()
+        $featured = Course::listed()
             ->with(['category', 'instructor', 'educationLevel'])
             ->withCount(['lessons', 'enrollments'])
             ->withSum('lessons', 'duration_minutes')
@@ -27,13 +27,13 @@ class HomeController extends Controller
         return Inertia::render('Home', [
             'stats' => [
                 'students' => User::where('role', User::ROLE_STUDENT)->count(),
-                'courses' => Course::published()->count(),
+                'courses' => Course::listed()->count(),
                 'certificates' => Certificate::count(),
             ],
-            'categories' => Category::withCount(['courses' => fn ($q) => $q->published()])
+            'categories' => Category::withCount(['courses' => fn ($q) => $q->listed()])
                 ->orderBy('id')
                 ->get(['id', 'name', 'slug', 'color']),
-            'educationLevels' => EducationLevel::withCount(['courses' => fn ($q) => $q->published()])
+            'educationLevels' => EducationLevel::withCount(['courses' => fn ($q) => $q->listed()])
                 ->orderBy('position')
                 ->get(['id', 'name', 'slug', 'ages', 'color']),
             'paths' => LearningPath::published()->withCount('steps')->with('educationLevel:id,name')->latest('id')->take(4)->get()

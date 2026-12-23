@@ -44,7 +44,7 @@ class Recommendations
         $nextSteps = $user->learningPaths()->with('steps')->get()
             ->flatMap(fn (LearningPath $p) => $p->steps->pluck('course_id')->diff($enrolled)->take(1));
 
-        return Course::published()
+        return Course::listed()
             ->with(['category', 'instructor', 'educationLevel'])
             ->withCount(['lessons', 'enrollments'])
             ->withSum('lessons', 'duration_minutes')

@@ -11,11 +11,13 @@ const open = ref(false);
 const search = ref('');
 
 const pending = computed(() => page.props.pendingAssignments ?? 0);
+const unread = computed(() => page.props.unreadMessages ?? 0);
 const contact = computed(() => page.props.contact ?? {});
 const nav = computed(() => user.value?.role === 'parent' ? [
     { label: 'Mes enfants', href: '/parent', icon: Users },
     { label: 'Catalogue des cours', href: '/cours', icon: GraduationCap },
     { label: 'Mes cours', href: '/espace/cours', icon: BookOpen },
+    { label: 'Messages', href: '/espace/messages', icon: MessageSquare, badge: unread.value },
     { label: 'Mon profil', href: '/espace/profil', icon: User },
 ] : [
     { label: 'Tableau de bord', href: '/espace', icon: LayoutGrid },
@@ -24,7 +26,7 @@ const nav = computed(() => user.value?.role === 'parent' ? [
     { label: 'Livres numériques', href: '/espace/livres', icon: BookOpen },
     { label: 'Devoirs', href: '/espace/devoirs', icon: ClipboardCheck, badge: pending.value },
     { label: 'Certificats', href: '/espace/certificats', icon: Award },
-    { label: 'Messages', href: '/espace/messages', icon: MessageSquare },
+    { label: 'Messages', href: '/espace/messages', icon: MessageSquare, badge: unread.value },
     { label: 'Mon profil', href: '/espace/profil', icon: User },
 ]);
 const isActive = (href) => page.url.split('?')[0] === href;

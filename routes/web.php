@@ -4,16 +4,19 @@ use App\Http\Controllers\Admin\CourseController as AdminCourseController;
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Admin\ManageController;
 use App\Http\Controllers\Admin\AiController;
+use App\Http\Controllers\Admin\ClassroomController as AdminClassroomController;
 use App\Http\Controllers\Admin\ExamController;
 use App\Http\Controllers\Admin\LevelController;
 use App\Http\Controllers\Admin\PathController as AdminPathController;
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\CertificateController;
+use App\Http\Controllers\ClassroomController;
 use App\Http\Controllers\CourseController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\LearnController;
 use App\Http\Controllers\LearnerController;
+use App\Http\Controllers\MessageController;
 use App\Http\Controllers\ParentController;
 use App\Http\Controllers\PathController;
 use Illuminate\Support\Facades\Route;
@@ -56,6 +59,16 @@ Route::middleware('auth')->group(function () {
         Route::get("/espace/{$section}", [LearnerController::class, 'comingSoon'])->defaults('section', $section)->name("learner.{$section}");
     }
 
+    // Classes en ligne : invitations, code de classe, page de la classe, messages
+    Route::get('/invitations/{token}', [ClassroomController::class, 'showInvitation'])->name('invitations.show');
+    Route::post('/invitations/{token}/accepter', [ClassroomController::class, 'accept'])->name('invitations.accept');
+    Route::post('/invitations/{token}/refuser', [ClassroomController::class, 'decline'])->name('invitations.decline');
+    Route::post('/rejoindre', [ClassroomController::class, 'join'])->middleware('throttle:10,1')->name('classroom.join');
+    Route::get('/classe/{course}', [ClassroomController::class, 'show'])->name('classroom.show');
+    Route::get('/espace/messages', [MessageController::class, 'index'])->name('messages');
+    Route::get('/admin/messages', [MessageController::class, 'index'])->middleware('admin:staff')->name('admin.messages');
+    Route::post('/messages', [MessageController::class, 'store'])->middleware('throttle:30,1')->name('messages.store');
+
     Route::post('/parcours/{path}/suivre', [PathController::class, 'follow'])->name('paths.follow');
     Route::delete('/parcours/{path}/suivre', [PathController::class, 'unfollow'])->name('paths.unfollow');
     Route::post('/cours/{course}/inscription', [CourseController::class, 'enroll'])->name('courses.enroll');
@@ -77,6 +90,17 @@ Route::middleware(['auth', 'admin:staff'])->prefix('admin')->name('admin.')->gro
         ->parameters(['cours' => 'course'])
         ->names('courses');
     Route::get('/devoirs', [ManageController::class, 'assignments'])->name('assignments');
+    Route::get('/cours/{course}/classe', [AdminClassroomController::class, 'show'])->name('classroom');
+    Route::post('/cours/{course}/invitations', [AdminClassroomController::class, 'invite'])->middleware('throttle:20,1')->name('classroom.invite');
+    Route::delete('/invitations/{invitation}', [AdminClassroomController::class, 'cancelInvitation'])->name('classroom.invitations.destroy');
+    Route::post('/cours/{course}/code', [AdminClassroomController::class, 'regenerateCode'])->name('classroom.code');
+    Route::delete('/cours/{course}/eleves/{user}', [AdminClassroomController::class, 'removeStudent'])->name('classroom.students.destroy');
+    Route::post('/cours/{course}/travaux', [AdminClassroomController::class, 'storeAssignment'])->name('classroom.assignments.store');
+    Route::put('/travaux/{assignment}', [AdminClassroomController::class, 'updateAssignment'])->name('classroom.assignments.update');
+    Route::delete('/travaux/{assignment}', [AdminClassroomController::class, 'destroyAssignment'])->name('classroom.assignments.destroy');
+    Route::put('/cours/{course}/dates-limites', [AdminClassroomController::class, 'deadlines'])->name('classroom.deadlines');
+    Route::post('/cours/{course}/annonces', [AdminClassroomController::class, 'storeAnnouncement'])->name('classroom.announcements.store');
+    Route::delete('/annonces/{announcement}', [AdminClassroomController::class, 'destroyAnnouncement'])->name('classroom.announcements.destroy');
     Route::put('/rendus/{submission}', [ManageController::class, 'grade'])->name('submissions.grade');
     Route::get('/examens', [ExamController::class, 'index'])->name('exams');
     Route::put('/examens/{attempt}', [ExamController::class, 'grade'])->name('exams.grade');

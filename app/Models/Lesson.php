@@ -24,13 +24,14 @@ class Lesson extends Model
 
     protected $fillable = [
         'course_module_id', 'title', 'type', 'kind', 'video_url', 'content', 'summary', 'objectives',
-        'duration_minutes', 'position',
+        'duration_minutes', 'due_at', 'position',
     ];
 
     protected function casts(): array
     {
         return [
             'objectives' => 'array',
+            'due_at' => 'datetime',
         ];
     }
 

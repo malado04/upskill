@@ -28,7 +28,25 @@ class Course extends Model
         'published' => 'Publié',
     ];
 
+    /** Types de cours proposés par le maître ou la Mairie. */
+    public const PROGRAMS = [
+        'cours' => 'Cours',
+        'revision' => 'Révision en ligne',
+        'rattrapage' => 'Rattrapage',
+        'vacances' => 'Cours de vacances',
+        'fetes' => 'Cours pendant les fêtes',
+        'examen' => 'Préparation d’examen',
+        'examen_blanc' => 'Examen blanc',
+        'concours' => 'Préparation de concours',
+    ];
+
+    public const VISIBILITIES = [
+        'public' => 'Catalogue public',
+        'classe' => 'Classe privée (sur invitation)',
+    ];
+
     protected $fillable = [
+        'visibility', 'program', 'join_code', 'starts_on', 'ends_on',
         'category_id', 'education_level_id', 'instructor_id', 'title', 'slug', 'summary', 'description', 'level',
         'price', 'status', 'has_certificate', 'has_live_sessions', 'pass_mark', 'rating', 'cover_path', 'published_at',
     ];
@@ -41,6 +59,8 @@ class Course extends Model
             'price' => 'integer',
             'rating' => 'float',
             'published_at' => 'datetime',
+            'starts_on' => 'date',
+            'ends_on' => 'date',
         ];
     }
 
@@ -52,6 +72,43 @@ class Course extends Model
     public function scopePublished(Builder $query): Builder
     {
         return $query->where('status', 'published');
+    }
+
+    /**
+     * Cours visibles de tous : publiés et non réservés à une classe.
+     */
+    public function scopeListed(Builder $query): Builder
+    {
+        return $query->published()->where('visibility', 'public');
+    }
+
+    public function isClassroom(): bool
+    {
+        return $this->visibility === 'classe';
+    }
+
+    public function programLabel(): string
+    {
+        return self::PROGRAMS[$this->program] ?? self::PROGRAMS['cours'];
+    }
+
+    public static function newJoinCode(): string
+    {
+        do {
+            $code = strtoupper(\Illuminate\Support\Str::random(6));
+        } while (preg_match('/[0O1IL]/', $code) || static::where('join_code', $code)->exists());
+
+        return $code;
+    }
+
+    public function invitations(): HasMany
+    {
+        return $this->hasMany(CourseInvitation::class);
+    }
+
+    public function announcements(): HasMany
+    {
+        return $this->hasMany(Announcement::class);
     }
 
     public function category(): BelongsTo
@@ -132,6 +189,7 @@ class Course extends Model
             'color' => $this->category?->color ?? '#8FC7AE',
             'cover_url' => $this->coverUrl(),
             'education_level' => $this->educationLevel?->name,
+            'program' => $this->program !== 'cours' ? $this->programLabel() : null,
             'instructor' => $this->instructor?->name,
             'instructor_initials' => $this->instructor?->initials(),
             'lessons_count' => (int) ($this->lessons_count ?? $this->lessons()->count()),

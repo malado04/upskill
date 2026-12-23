@@ -28,11 +28,11 @@ const badges = {
         <div class="flex flex-col gap-6">
             <h1 class="text-[28px] font-extrabold sm:text-3xl">Devoirs</h1>
             <p v-if="!assignments.length" class="card px-6 py-12 text-center text-muted">Aucun devoir pour vos cours.</p>
-            <div v-for="a in assignments" :key="a.id" class="card p-5">
+            <div v-for="a in assignments" :id="`devoir-${a.id}`" :key="a.id" class="card scroll-mt-24 p-5">
                 <div class="flex flex-wrap items-start gap-4">
                     <div class="flex min-w-0 flex-1 flex-col gap-1">
-                        <h2 class="text-[17px] font-bold">{{ a.title }}</h2>
-                        <p class="text-sm text-muted">{{ a.course }}<template v-if="a.due"> · à rendre le {{ a.due }}</template></p>
+                        <h2 class="text-[17px] font-bold"><span v-if="a.kind" class="mr-2 rounded-md bg-sand-200 px-2 py-0.5 align-middle text-xs font-bold text-ink-soft">{{ a.kind }}</span>{{ a.title }}</h2>
+                        <p class="text-sm text-muted">{{ a.course }}<template v-if="a.due"> · date limite : {{ a.due }}</template></p>
                     </div>
                     <span class="rounded-full px-3 py-1 text-xs font-semibold" :class="badges[a.status][1]">{{ badges[a.status][0] }}</span>
                     <span v-if="a.grade !== null" class="font-display text-xl font-extrabold text-brand-600">{{ a.grade }} %</span>

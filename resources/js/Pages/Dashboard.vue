@@ -2,8 +2,8 @@
 import ProgressBar from '@/Components/ProgressBar.vue';
 import ProgressRing from '@/Components/ProgressRing.vue';
 import LearnerLayout from '@/Layouts/LearnerLayout.vue';
-import { Head, Link, usePage } from '@inertiajs/vue3';
-import { Award, Download, GraduationCap, Route, Sparkles, Target } from 'lucide-vue-next';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
+import { Award, Download, GraduationCap, Mail, Route, Sparkles, Target, Users } from 'lucide-vue-next';
 import { computed } from 'vue';
 
 const props = defineProps({
@@ -17,7 +17,14 @@ const props = defineProps({
     recommended: { type: Array, default: () => [] },
     paths: { type: Array, default: () => [] },
     suggestedPaths: { type: Array, default: () => [] },
+    invitations: { type: Array, default: () => [] },
+    classes: { type: Array, default: () => [] },
 });
+
+const join = useForm({ code: '' });
+const joinClass = () => join.post(route('classroom.join'), { preserveScroll: true });
+const accept = (i) => router.post(route('invitations.accept', i.token));
+const decline = (i) => router.post(route('invitations.decline', i.token), {}, { preserveScroll: true });
 
 const user = computed(() => usePage().props.auth.user);
 
@@ -50,6 +57,18 @@ const weekCount = computed(() => props.assignments.filter((a) => a.this_week).le
                 <template v-if="profile.level"> · niveau {{ profile.level }}</template>
                 <Link href="/espace/profil" class="font-semibold text-brand-600 hover:text-brand-700">Modifier</Link>
             </p>
+
+            <section v-for="i in invitations" :key="i.token" class="flex flex-wrap items-center gap-4 rounded-[20px] border border-brand-200 bg-brand-50 p-5">
+                <Mail class="size-9 shrink-0 text-brand-600" aria-hidden="true" />
+                <div class="flex flex-[1_1_260px] flex-col gap-0.5">
+                    <b class="font-bold">{{ i.teacher ?? 'Un maître' }} vous invite dans sa classe « {{ i.course }} »</b>
+                    <span class="text-[15px] text-muted">{{ i.program }}</span>
+                </div>
+                <div class="flex gap-2">
+                    <button type="button" class="btn-primary" @click="accept(i)">Rejoindre</button>
+                    <button type="button" class="btn-secondary" @click="decline(i)">Refuser</button>
+                </div>
+            </section>
 
             <div class="grid grid-cols-[repeat(auto-fit,minmax(190px,1fr))] gap-4">
                 <div v-for="tile in stats" :key="tile.label" class="card flex flex-col gap-1.5 !rounded-2xl px-5 py-4.5">
@@ -129,6 +148,21 @@ const weekCount = computed(() => props.assignments.filter((a) => a.this_week).le
                 </div>
 
                 <div class="flex min-w-0 flex-[1_1_300px] flex-col gap-6">
+                    <section class="card flex flex-col gap-3.5 p-5.5">
+                        <h2 class="flex items-center gap-2 text-[19px] font-bold"><Users class="size-5 text-brand-600" aria-hidden="true" /> Mes classes</h2>
+                        <Link v-for="c in classes" :key="c.slug" :href="route('classroom.show', c.slug)" class="flex items-center gap-3 rounded-xl bg-sand-100 p-3 text-ink hover:bg-sand-200">
+                            <span class="size-10 shrink-0 rounded-xl" :style="{ background: c.color }" aria-hidden="true" />
+                            <span class="flex min-w-0 flex-col"><b class="truncate font-semibold">{{ c.title }}</b><span class="truncate text-[13px] text-muted">{{ c.program }}<template v-if="c.teacher"> · {{ c.teacher }}</template></span></span>
+                        </Link>
+                        <form class="flex flex-col gap-2" @submit.prevent="joinClass">
+                            <label for="join-code" class="text-[15px] text-muted">{{ classes.length ? 'Rejoindre une autre classe' : 'Votre maître vous a donné un code ? Rejoignez sa classe.' }}</label>
+                            <div class="flex gap-2">
+                                <input id="join-code" v-model="join.code" type="text" maxlength="12" class="field !py-2.5 uppercase tracking-widest" placeholder="Code" autocomplete="off" required />
+                                <button type="submit" class="btn-primary" :disabled="join.processing">Rejoindre</button>
+                            </div>
+                            <p v-if="join.errors.code" class="field-error">{{ join.errors.code }}</p>
+                        </form>
+                    </section>
                     <section v-if="paths.length || suggestedPaths.length" class="card flex flex-col gap-3.5 p-5.5">
                         <div class="flex items-center justify-between">
                             <h2 class="flex items-center gap-2 text-[19px] font-bold"><Route class="size-5 text-brand-600" aria-hidden="true" /> Mes parcours</h2>

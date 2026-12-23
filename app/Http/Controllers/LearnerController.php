@@ -64,6 +64,7 @@ class LearnerController extends Controller
                     'title' => $a->title,
                     'instructions' => $a->instructions,
                     'course' => $a->course->title,
+                    'kind' => \App\Models\Assignment::KINDS[$a->kind] ?? 'Devoir',
                     'due' => $a->due_at?->locale('fr')->translatedFormat('j F Y à H\hi'),
                     'late' => $a->due_at?->isPast() && ! $submission,
                     'status' => match (true) {
@@ -159,6 +160,5 @@ class LearnerController extends Controller
 
     public const SECTIONS = [
         'livres' => ['title' => 'Livres numériques', 'text' => 'La bibliothèque de livres numériques arrive bientôt.'],
-        'messages' => ['title' => 'Messages', 'text' => 'La messagerie avec vos formateurs arrive bientôt.'],
     ];
 }

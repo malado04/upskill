@@ -24,6 +24,16 @@ Le certificat est délivré automatiquement quand toutes les leçons d’un cour
 - **Parcours** (`learning_paths`) : une suite de cours vers un objectif (« Préparer une licence d’informatique », « Réussir le BFEM »…). L’élève suit sa progression étape par étape ; l’historique garde ses cours terminés de niveau en niveau, du préscolaire à l’université.
 - **Catégories** : matières scolaires, formations de la Mairie et catégories reprises d’upskill (Programmation, Design, Marketing, Business). La recherche trouve un cours par son titre, son résumé, son formateur, sa catégorie ou son niveau.
 
+### Classes en ligne (comme Google Classroom)
+
+- Le maître crée un cours **« Classe privée (sur invitation) »** : il n’apparaît pas dans le catalogue et le maître le publie sans validation.
+- **Types de cours** : cours, révision en ligne, rattrapage, cours de vacances, cours pendant les fêtes, préparation d’examen, examen blanc, préparation de concours, avec des dates de début et de fin. Le titre du cours précise le reste.
+- Dans **Gérer la classe** (`/admin/cours/{cours}/classe`), le maître invite ses élèves par e-mail ou leur donne le **code de la classe**. Il publie des **annonces** et des **travaux** (devoir, exercice, TD, TP, rattrapage) avec leur date limite. Il fixe aussi les **dates limites** des QCM, examens, TD et TP du programme, et suit la progression de chaque élève.
+- L’élève voit l’invitation sur son tableau de bord et l’accepte, ou rejoint la classe avec le code. La page de sa classe (`/classe/{cours}`) montre les annonces et les travaux à rendre, avec leur date limite.
+- **Messages** : l’élève et ses parents écrivent au maître, qui leur répond. L’administration peut écrire à tout le monde.
+
+Les e-mails d’invitation partent avec la configuration `MAIL_*` du `.env`. Par défaut ils sont écrits dans `storage/logs`.
+
 ### Assistant IA (facultatif)
 
 Dans l’éditeur d’une leçon, le formateur peut demander à Claude (Anthropic) un QCM, des questions d’examen, une fiche de TD/TP ou un résumé, adaptés au niveau et à l’objectif visé. Les PDF de la leçon servent de source. Rien n’est publié automatiquement : le résultat remplit le formulaire, le formateur relit puis enregistre. Aucune donnée personnelle d’élève n’est envoyée.
@@ -65,6 +75,7 @@ Créés par `php artisan migrate --seed`, avec le mot de passe `password` :
 - `parent@example.com` : parent de cet élève
 - `ibou.seck@example.com` : lycéen qui prépare une licence d’informatique, avec une copie d’examen à corriger
 - `cheikh.gueye@example.com` : formateur
+- `pape.sy@example.com` : maître de la classe privée « Révisions de Noël : maths CM1 » (code `NOEL25`), avec des messages de l’élève et de sa mère
 
 Changez ou supprimez ces comptes avant toute mise en production.
 

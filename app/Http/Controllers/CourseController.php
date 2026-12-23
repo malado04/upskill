@@ -20,6 +20,7 @@ class CourseController extends Controller
             'q' => ['nullable', 'string', 'max:100'],
             'niveau' => ['nullable', 'string', 'max:60'],
             'nature' => ['nullable', 'in:td,tp'],
+            'programme' => ['nullable', 'in:'.implode(',', array_keys(Course::PROGRAMS))],
             'categories' => ['nullable', 'array'],
             'categories.*' => ['string', 'max:100'],
             'difficulte' => ['nullable', 'in:debutant,intermediaire,avance,tous'],
@@ -30,11 +31,12 @@ class CourseController extends Controller
             'tri' => ['nullable', 'in:populaires,recents,duree'],
         ]);
 
-        $query = Course::published()
+        $query = Course::listed()
             ->with(['category', 'instructor', 'educationLevel'])
             ->withCount(['lessons', 'enrollments'])
             ->withSum('lessons', 'duration_minutes')
             ->when($filters['niveau'] ?? null, fn ($q, $slug) => $q->whereHas('educationLevel', fn ($l) => $l->where('slug', $slug)))
+            ->when($filters['programme'] ?? null, fn ($q, $program) => $q->where('program', $program))
             ->when($filters['nature'] ?? null, fn ($q, $kind) => $q->whereHas('lessons', fn ($l) => $l->where('kind', $kind)))
             ->when($filters['q'] ?? null, function ($q, $term) {
                 $q->where(fn ($w) => $w->where('title', 'like', "%{$term}%")
@@ -68,13 +70,14 @@ class CourseController extends Controller
                 'last_page' => $courses->lastPage(),
                 'links' => $courses->linkCollection()->toArray(),
             ],
-            'categories' => Category::withCount(['courses' => fn ($q) => $q->published()])
+            'categories' => Category::withCount(['courses' => fn ($q) => $q->listed()])
                 ->orderBy('name')
                 ->get(['id', 'name', 'slug'])
                 ->filter(fn ($c) => $c->courses_count > 0 || in_array($c->slug, $filters['categories'] ?? [], true))
                 ->values(),
             'levels' => Course::LEVELS,
-            'educationLevels' => EducationLevel::withCount(['courses' => fn ($q) => $q->published()])
+            'programs' => Course::PROGRAMS,
+            'educationLevels' => EducationLevel::withCount(['courses' => fn ($q) => $q->listed()])
                 ->orderBy('position')
                 ->get(['id', 'name', 'slug', 'color']),
             'filters' => (object) $filters,
@@ -84,6 +87,7 @@ class CourseController extends Controller
     public function show(Request $request, Course $course): Response
     {
         abort_unless($course->status === 'published' || $request->user()?->canManageCourse($course), 404);
+        $this->guardClassroom($request, $course);
 
         $course->load(['category', 'instructor', 'educationLevel', 'modules.lessons:id,course_module_id,title,type,kind,duration_minutes,position'])
             ->loadCount(['lessons', 'enrollments'])
@@ -99,6 +103,8 @@ class CourseController extends Controller
                 'status' => $course->status,
                 'has_certificate' => $course->has_certificate,
                 'pass_mark' => $course->pass_mark,
+                'is_classroom' => $course->isClassroom(),
+                'period' => \App\Http\Controllers\Admin\ClassroomController::period($course),
                 'students' => $course->enrollments_count,
                 'modules' => $course->modules->map(fn ($m) => [
                     'id' => $m->id,
@@ -120,9 +126,31 @@ class CourseController extends Controller
     public function enroll(Request $request, Course $course): RedirectResponse
     {
         abort_unless($course->status === 'published', 404);
+        if ($course->isClassroom() && ! $request->user()->canManageCourse($course)) {
+            $invitation = $course->invitations()->pendingFor($request->user())->first();
+            abort_unless($invitation, 403, 'Cette classe est réservée aux élèves invités par le maître.');
+
+            return redirect()->route('invitations.show', $invitation->token);
+        }
 
         Enrollment::firstOrCreate(['user_id' => $request->user()->id, 'course_id' => $course->id]);
 
         return redirect()->route('learn', $course)->with('success', 'Inscription confirmée. Bonne formation !');
+    }
+
+    /**
+     * Une classe privée n'est visible que du maître, de ses élèves et des élèves invités.
+     */
+    private function guardClassroom(Request $request, Course $course): void
+    {
+        if (! $course->isClassroom()) {
+            return;
+        }
+        $user = $request->user();
+        abort_unless($user && (
+            $user->canManageCourse($course)
+            || $user->enrollments()->where('course_id', $course->id)->exists()
+            || $course->invitations()->pendingFor($user)->exists()
+        ), 404);
     }
 }

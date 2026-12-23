@@ -83,8 +83,8 @@ const embedUrl = computed(() => {
     <Head :title="`${lesson.title} · ${course.title}`" />
     <div class="flex min-h-screen flex-col bg-sand-100">
         <header class="flex flex-wrap items-center gap-x-6 gap-y-3 bg-brand-900 px-6 py-3 text-white">
-            <Link :href="route('courses.show', course.slug)" class="flex min-h-11 items-center gap-2 text-[15px] font-semibold hover:text-amber-300">
-                <ChevronLeft class="size-[18px]" aria-hidden="true" /> Retour au cours
+            <Link :href="course.is_classroom ? route('classroom.show', course.slug) : route('courses.show', course.slug)" class="flex min-h-11 items-center gap-2 text-[15px] font-semibold hover:text-amber-300">
+                <ChevronLeft class="size-[18px]" aria-hidden="true" /> {{ course.is_classroom ? 'Retour à la classe' : 'Retour au cours' }}
             </Link>
             <span class="hidden h-6 w-px bg-[#2E453B] sm:block" />
             <span class="font-display min-w-0 flex-[1_1_260px] text-[17px] font-bold">{{ course.title }}</span>
@@ -133,6 +133,7 @@ const embedUrl = computed(() => {
                         <h1 class="text-[26px] font-extrabold tracking-[-0.01em] sm:text-[30px]">
                             <span v-if="kinds[lesson.kind]" class="mr-2 rounded-lg bg-amber-100 px-2 py-0.5 align-middle text-base font-bold text-amber-700">{{ kinds[lesson.kind] }}</span>Leçon {{ lesson.number }} · {{ lesson.title }}
                         </h1>
+                        <span v-if="lesson.due" class="self-start rounded-lg px-2.5 py-1 text-sm font-semibold" :class="lesson.late ? 'bg-[#FBE1D9] text-[#A33A1C]' : 'bg-amber-100 text-amber-700'">Date limite : {{ lesson.due }}</span>
                     </div>
                     <div class="flex flex-wrap gap-2.5">
                         <Link v-if="previousId" :href="route('learn', [course.slug, previousId])" class="btn-secondary"><ArrowLeft class="size-4" aria-hidden="true" /> Précédente</Link>

@@ -2,7 +2,7 @@
 import LessonEditor from '@/Components/LessonEditor.vue';
 import AdminLayout from '@/Layouts/AdminLayout.vue';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
-import { ArrowDown, ArrowUp, Eye, ImagePlus, Plus, Trash2 } from 'lucide-vue-next';
+import { ArrowDown, ArrowUp, Eye, ImagePlus, Plus, Trash2, Users } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
 
 const props = defineProps({
@@ -15,6 +15,8 @@ const props = defineProps({
     aiEnabled: Boolean,
     canChooseInstructor: Boolean,
     canPublish: Boolean,
+    programs: { type: Object, default: () => ({}) },
+    visibilities: { type: Object, default: () => ({}) },
 });
 
 const editing = computed(() => !!props.course);
@@ -29,6 +31,10 @@ const form = useForm({
     level: props.course?.level ?? 'debutant',
     price: props.course?.price ?? 0,
     status: props.course?.status ?? 'draft',
+    visibility: props.course?.visibility ?? 'public',
+    program: props.course?.program ?? 'cours',
+    starts_on: props.course?.starts_on ?? '',
+    ends_on: props.course?.ends_on ?? '',
     has_certificate: props.course?.has_certificate ?? true,
     has_live_sessions: props.course?.has_live_sessions ?? false,
     cover: null,
@@ -115,6 +121,7 @@ const err = (key) => form.errors[key];
     <Head :title="editing ? course.title : 'Nouveau cours'" />
     <AdminLayout :title="editing ? course.title : 'Nouveau cours'" breadcrumb="Cours et leçons">
         <template #actions>
+            <Link v-if="editing" :href="route('admin.classroom', course.slug)" class="btn-secondary"><Users class="size-4" aria-hidden="true" /> Gérer la classe</Link>
             <Link v-if="editing" :href="route('courses.show', course.slug)" class="btn-secondary"><Eye class="size-4" aria-hidden="true" /> Voir la page</Link>
             <button type="submit" form="course-form" class="btn-primary" :disabled="form.processing">{{ editing ? 'Enregistrer' : 'Créer le cours' }}</button>
         </template>
@@ -198,6 +205,35 @@ const err = (key) => form.errors[key];
 
             <div class="flex min-w-0 flex-[1_1_300px] flex-col gap-5.5">
                 <section class="card flex flex-col gap-4 !rounded-[18px] p-6">
+                    <h2 class="text-lg font-bold">Type de cours</h2>
+                    <fieldset class="flex flex-col gap-2">
+                        <legend class="field-label">Qui peut suivre ce cours ?</legend>
+                        <label v-for="(label, key) in visibilities" :key="key" class="flex items-start gap-2.5 text-[15px]">
+                            <input v-model="form.visibility" type="radio" :value="key" class="mt-0.5 size-[18px] accent-brand-600" />
+                            <span>{{ label }}<span v-if="key === 'classe'" class="block text-sm text-muted">Comme une classe Classroom : vous invitez vos élèves, ils acceptent. Le cours n’apparaît pas dans le catalogue.</span></span>
+                        </label>
+                    </fieldset>
+                    <div>
+                        <label for="program" class="field-label">Type <span class="font-normal text-muted">(le titre du cours précise le reste)</span></label>
+                        <select id="program" v-model="form.program" class="field">
+                            <option v-for="(label, key) in programs" :key="key" :value="key">{{ label }}</option>
+                        </select>
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label for="starts_on" class="field-label">Début</label>
+                            <input id="starts_on" v-model="form.starts_on" type="date" class="field" />
+                        </div>
+                        <div>
+                            <label for="ends_on" class="field-label">Fin</label>
+                            <input id="ends_on" v-model="form.ends_on" type="date" class="field" />
+                        </div>
+                    </div>
+                    <p v-if="err('ends_on')" class="field-error -mt-2">{{ err('ends_on') }}</p>
+                    <p v-if="course?.join_code" class="rounded-xl bg-brand-50 px-3.5 py-2.5 text-sm text-brand-700">Code de la classe : <b class="font-display tracking-widest">{{ course.join_code }}</b></p>
+                </section>
+
+                <section class="card flex flex-col gap-4 !rounded-[18px] p-6">
                     <h2 class="text-lg font-bold">Publication</h2>
                     <fieldset class="flex flex-col gap-2">
                         <legend class="field-label">Statut</legend>
@@ -209,10 +245,10 @@ const err = (key) => form.errors[key];
                             <label class="flex items-center gap-2.5 text-[15px]"><input v-model="form.status" type="radio" value="published" class="size-[18px] accent-brand-600" /> Publié</label>
                         </template>
                         <template v-else>
-                            <label v-if="course?.status === 'published'" class="flex items-center gap-2.5 text-[15px]">
+                            <label v-if="course?.status === 'published' || form.visibility === 'classe'" class="flex items-center gap-2.5 text-[15px]">
                                 <input v-model="form.status" type="radio" value="published" class="size-[18px] accent-brand-600" /> Publié
                             </label>
-                            <label v-else class="flex items-center gap-2.5 text-[15px]">
+                            <label v-if="form.visibility !== 'classe' && course?.status !== 'published'" class="flex items-center gap-2.5 text-[15px]">
                                 <input v-model="form.status" type="radio" value="pending" class="size-[18px] accent-brand-600" /> Envoyer pour validation
                             </label>
                         </template>

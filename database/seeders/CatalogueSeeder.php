@@ -6,6 +6,8 @@ use App\Models\Assignment;
 use App\Models\AssignmentSubmission;
 use App\Models\Category;
 use App\Models\Course;
+use App\Models\CourseInvitation;
+use App\Models\Message;
 use App\Models\EducationLevel;
 use App\Models\Event;
 use App\Models\LearningPath;
@@ -245,6 +247,8 @@ class CatalogueSeeder extends Seeder
         LessonComment::create(['lesson_id' => $wordLesson->id, 'user_id' => $others[0]->id, 'body' => 'Comment changer l’interligne de tout le document d’un coup ?', 'created_at' => now()->subDays(2)]);
         LessonComment::create(['lesson_id' => $wordLesson->id, 'user_id' => $instructors['Awa Diop']->id, 'body' => 'Sélectionnez tout avec Ctrl + A, puis Accueil › Paragraphe › Interligne.', 'created_at' => now()->subDay()]);
 
+        $this->seedClassrooms($instructors, $categories, $levels, $child, $parent, $learner);
+
         Event::create(['title' => 'Classe en direct : Excel', 'kind' => 'live', 'location' => 'En ligne', 'starts_at' => now()->next('Thursday')->setTime(15, 0)]);
         Event::create(['title' => 'Atelier au centre multimédia', 'kind' => 'workshop', 'location' => 'Centre multimédia', 'starts_at' => now()->next('Saturday')->setTime(10, 0)]);
     }
@@ -381,6 +385,69 @@ class CatalogueSeeder extends Seeder
     /**
      * Petit PDF de démonstration, enregistré une fois sur le disque public.
      */
+    /**
+     * Deux classes privées de démonstration : des révisions de Noël où l'élève est inscrit,
+     * et une préparation de concours où l'apprenante a une invitation en attente.
+     */
+    private function seedClassrooms($instructors, $categories, $levels, User $child, User $parent, User $learner): void
+    {
+        $teacher = $instructors['Pape Sy'];
+        $noel = Course::create([
+            'category_id' => $categories['Mathématiques']->id,
+            'education_level_id' => $levels['Primaire']->id,
+            'instructor_id' => $teacher->id,
+            'title' => 'Révisions de Noël : maths CM1',
+            'slug' => 'revisions-de-noel-maths-cm1',
+            'summary' => 'Deux semaines de révisions en ligne pendant les vacances : fractions, problèmes et calcul mental.',
+            'level' => 'debutant',
+            'status' => 'published',
+            'published_at' => now()->subDays(3),
+            'visibility' => 'classe',
+            'program' => 'fetes',
+            'join_code' => 'NOEL25',
+            'starts_on' => now()->subDays(2),
+            'ends_on' => now()->addDays(12),
+        ]);
+        $module = $noel->modules()->create(['title' => 'Semaine 1', 'position' => 1]);
+        $module->lessons()->create(['title' => 'Rappel : les fractions', 'type' => 'text', 'kind' => 'cours', 'duration_minutes' => 15, 'position' => 1,
+            'content' => 'Une fraction partage une unité en parts égales. Le dénominateur dit en combien de parts, le numérateur combien on en prend.',
+            'summary' => 'Numérateur en haut, dénominateur en bas.']);
+        $module->lessons()->create(['title' => 'TD : problèmes de partage', 'type' => 'text', 'kind' => 'td', 'duration_minutes' => 25, 'position' => 2,
+            'content' => 'Résolvez les cinq problèmes de partage, puis vérifiez avec le corrigé.', 'due_at' => now()->addDays(4)->setTime(18, 0)]);
+        $quiz = $module->lessons()->create(['title' => 'QCM de la semaine', 'type' => 'quiz', 'kind' => 'cours', 'duration_minutes' => 10, 'position' => 3, 'due_at' => now()->addDays(6)->setTime(18, 0)]);
+        $this->seedQuestions($quiz, [
+            ['Quelle fraction représente la moitié ?', ['1/2', '1/3', '2/3'], [0]],
+            ['Combien vaut 3/4 de 8 ?', ['4', '6', '2'], [1]],
+        ]);
+        Assignment::create(['course_id' => $noel->id, 'user_id' => $teacher->id, 'kind' => 'exercice', 'title' => 'Calcul mental : 20 opérations',
+            'instructions' => 'Faites les 20 opérations sans calculatrice et notez votre temps.', 'due_at' => now()->addDays(3)->setTime(20, 0)]);
+        $noel->announcements()->create(['user_id' => $teacher->id, 'body' => "Bienvenue dans les révisions de Noël ! Chaque jour, 20 minutes suffisent. Le TD est à rendre avant samedi.", 'created_at' => now()->subDay()]);
+        $child->courses()->attach($noel->id);
+        CourseInvitation::create(['course_id' => $noel->id, 'email' => $child->email, 'user_id' => $child->id, 'invited_by' => $teacher->id, 'status' => 'accepted', 'responded_at' => now()->subDays(2)]);
+
+        Message::create(['sender_id' => $parent->id, 'recipient_id' => $teacher->id, 'course_id' => $noel->id, 'body' => 'Bonjour Monsieur Sy, Moussa a du mal avec les fractions. Que me conseillez-vous ?', 'created_at' => now()->subDays(1)->setTime(19, 5)]);
+        Message::create(['sender_id' => $teacher->id, 'recipient_id' => $parent->id, 'course_id' => $noel->id, 'body' => 'Bonjour Madame, faites-lui refaire le TD de partage avec des objets de la maison. Je reprendrai avec lui en classe.', 'read_at' => null, 'created_at' => now()->subHours(3)]);
+        Message::create(['sender_id' => $child->id, 'recipient_id' => $teacher->id, 'course_id' => $noel->id, 'body' => 'Monsieur, est-ce que le QCM compte pour la note ?', 'created_at' => now()->subHours(2)]);
+
+        $concours = Course::create([
+            'category_id' => $categories['Français']->id,
+            'education_level_id' => $levels['Formation professionnelle']->id,
+            'instructor_id' => $instructors['Mariama Diallo']->id,
+            'title' => 'Préparation de concours : culture générale et pédagogie',
+            'slug' => 'preparation-de-concours-culture-generale-et-pedagogie',
+            'summary' => 'Fiches de révision, QCM chronométrés et sujets corrigés pour préparer un concours administratif ou de l’enseignement.',
+            'level' => 'intermediaire',
+            'status' => 'published',
+            'published_at' => now()->subDays(5),
+            'visibility' => 'classe',
+            'program' => 'concours',
+            'join_code' => 'CONC26',
+        ]);
+        $concours->modules()->create(['title' => 'Méthode', 'position' => 1])->lessons()->create(['title' => 'Réussir la dissertation', 'type' => 'text', 'kind' => 'cours', 'duration_minutes' => 20, 'position' => 1,
+            'content' => 'Introduction, deux ou trois parties, conclusion : la méthode pas à pas.']);
+        CourseInvitation::create(['course_id' => $concours->id, 'email' => $learner->email, 'user_id' => $learner->id, 'invited_by' => $instructors['Mariama Diallo']->id]);
+    }
+
     private function demoPdf(): string
     {
         $path = 'documents/fiche-demo.pdf';

@@ -11,6 +11,7 @@ const props = defineProps({
     categories: Array,
     levels: Object,
     educationLevels: Array,
+    programs: { type: Object, default: () => ({}) },
     filters: Object,
 });
 
@@ -18,6 +19,7 @@ const form = reactive({
     q: props.filters.q ?? '',
     niveau: props.filters.niveau ?? '',
     nature: props.filters.nature ?? '',
+    programme: props.filters.programme ?? '',
     categories: props.filters.categories ?? [],
     difficulte: props.filters.difficulte ?? '',
     prix: props.filters.prix ?? [],
@@ -35,7 +37,7 @@ const apply = () => {
 };
 
 const reset = () => {
-    Object.assign(form, { q: '', niveau: '', nature: '', categories: [], difficulte: '', prix: [], format: [], tri: 'populaires' });
+    Object.assign(form, { q: '', niveau: '', nature: '', programme: '', categories: [], difficulte: '', prix: [], format: [], tri: 'populaires' });
     apply();
 };
 
@@ -47,6 +49,7 @@ const natures = { td: 'Avec TD', tp: 'Avec TP' };
 
 const chips = computed(() => [
     ...(form.nature ? [{ label: natures[form.nature], remove: () => (form.nature = '') }] : []),
+    ...(form.programme ? [{ label: props.programs[form.programme], remove: () => (form.programme = '') }] : []),
     ...form.categories.map((slug) => ({ label: props.categories.find((c) => c.slug === slug)?.name ?? slug, remove: () => (form.categories = form.categories.filter((s) => s !== slug)) })),
     ...(form.difficulte ? [{ label: props.levels[form.difficulte], remove: () => (form.difficulte = '') }] : []),
     ...form.prix.map((p) => ({ label: p === 'gratuit' ? 'Gratuit' : 'Payant', remove: () => (form.prix = form.prix.filter((x) => x !== p)) })),
@@ -107,6 +110,13 @@ const removeChip = (chip) => {
                     <label class="flex min-h-8 cursor-pointer items-center gap-2.5 text-[15px]"><input v-model="form.prix" type="checkbox" value="gratuit" class="size-[18px] accent-brand-600" @change="apply" /> Gratuit</label>
                     <label class="flex min-h-8 cursor-pointer items-center gap-2.5 text-[15px]"><input v-model="form.prix" type="checkbox" value="payant" class="size-[18px] accent-brand-600" @change="apply" /> Payant</label>
                 </fieldset>
+                <div class="flex flex-col gap-1">
+                    <label for="programme" class="mb-2 text-[13px] font-semibold tracking-[.06em] text-muted uppercase">Type de cours</label>
+                    <select id="programme" v-model="form.programme" class="field !py-2.5" @change="apply">
+                        <option value="">Tous les types</option>
+                        <option v-for="(label, key) in programs" :key="key" :value="key">{{ label }}</option>
+                    </select>
+                </div>
                 <fieldset class="flex flex-col gap-1">
                     <legend class="mb-2 text-[13px] font-semibold tracking-[.06em] text-muted uppercase">Format</legend>
                     <label v-for="(label, key) in formats" :key="key" class="flex min-h-8 cursor-pointer items-center gap-2.5 text-[15px]">

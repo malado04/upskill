@@ -68,6 +68,7 @@ class CourseController extends Controller
             $data['instructor_id'] = $request->user()->id;
         }
         $data['slug'] = $this->uniqueSlug($data['title']);
+        $data = $this->classroomFields($data);
         $data['status'] = $this->allowedStatus($request, $data['status']);
         $data['published_at'] = $data['status'] === 'published' ? now() : null;
         $cover = $data['cover'] ?? null;
@@ -98,7 +99,9 @@ class CourseController extends Controller
         return Inertia::render('Admin/Courses/Form', [
             ...$this->formOptions(),
             'course' => [
-                ...$course->only(['slug', 'title', 'summary', 'description', 'category_id', 'education_level_id', 'instructor_id', 'level', 'price', 'status', 'has_certificate', 'has_live_sessions', 'pass_mark']),
+                ...$course->only(['slug', 'title', 'summary', 'description', 'category_id', 'education_level_id', 'instructor_id', 'level', 'price', 'status', 'has_certificate', 'has_live_sessions', 'pass_mark', 'visibility', 'program', 'join_code']),
+                'starts_on' => $course->starts_on?->format('Y-m-d'),
+                'ends_on' => $course->ends_on?->format('Y-m-d'),
                 'cover_url' => $course->coverUrl(),
                 'modules' => $course->modules->map(fn ($m) => [
                     'id' => $m->id,
@@ -134,6 +137,7 @@ class CourseController extends Controller
         if (! $request->user()->isAdmin()) {
             $data['instructor_id'] = $course->instructor_id;
         }
+        $data = $this->classroomFields($data, $course);
 
         $data['status'] = $this->allowedStatus($request, $data['status'], $course);
         if ($data['status'] === 'published' && ! $course->published_at) {
@@ -190,6 +194,10 @@ class CourseController extends Controller
             'level' => ['required', Rule::in(array_keys(Course::LEVELS))],
             'price' => ['required', 'integer', 'min:0', 'max:10000000'],
             'status' => ['required', Rule::in(array_keys(Course::STATUSES))],
+            'visibility' => ['nullable', Rule::in(array_keys(Course::VISIBILITIES))],
+            'program' => ['nullable', Rule::in(array_keys(Course::PROGRAMS))],
+            'starts_on' => ['nullable', 'date'],
+            'ends_on' => ['nullable', 'date', 'after_or_equal:starts_on'],
             'cover' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
             'remove_cover' => ['boolean'],
             'has_certificate' => ['boolean'],
@@ -370,9 +378,24 @@ class CourseController extends Controller
      * Un formateur ne publie pas lui-même : sa demande de publication passe
      * « en attente de validation ». Un cours déjà publié le reste.
      */
+    /**
+     * Valeurs par défaut du type de cours et de la visibilité ; code de classe pour une classe privée.
+     */
+    private function classroomFields(array $data, ?Course $course = null): array
+    {
+        $data['visibility'] = $data['visibility'] ?? $course?->visibility ?? 'public';
+        $data['program'] = $data['program'] ?? $course?->program ?? 'cours';
+        if ($data['visibility'] === 'classe' && ! $course?->join_code) {
+            $data['join_code'] = Course::newJoinCode();
+        }
+
+        return $data;
+    }
+
     private function allowedStatus(Request $request, string $status, ?Course $course = null): string
     {
-        if ($request->user()->isAdmin() || $status !== 'published') {
+        // Une classe privée ne concerne que les élèves invités : le maître la publie lui-même.
+        if ($request->user()->isAdmin() || $status !== 'published' || $request->input('visibility') === 'classe') {
             return $status;
         }
 
@@ -394,6 +417,8 @@ class CourseController extends Controller
             'categories' => Category::orderBy('name')->get(['id', 'name']),
             'instructors' => User::whereIn('role', [User::ROLE_ADMIN, User::ROLE_INSTRUCTOR])->orderBy('name')->get(['id', 'name']),
             'levels' => Course::LEVELS,
+            'programs' => Course::PROGRAMS,
+            'visibilities' => Course::VISIBILITIES,
             'educationLevels' => EducationLevel::ordered(),
             'kinds' => Lesson::KINDS,
             'aiEnabled' => \App\Services\AiAssistant::enabled(),

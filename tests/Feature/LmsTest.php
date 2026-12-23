@@ -600,4 +600,104 @@ class LmsTest extends TestCase
         // Les apprenants n'y ont pas accès.
         $this->actingAs($this->learner())->postJson('/admin/ia/generer', $payload)->assertForbidden();
     }
+
+    public function test_teacher_runs_a_private_class_like_classroom(): void
+    {
+        \Illuminate\Support\Facades\Notification::fake();
+        $teacher = User::where('email', 'pape.sy@example.com')->firstOrFail();
+
+        // Le maître crée une classe privée de préparation d'examen : il la publie lui-même.
+        $this->actingAs($teacher)->post('/admin/cours', [
+            'title' => 'Préparer l’examen de fin d’année',
+            'summary' => 'Révisions et examens blancs en ligne.',
+            'category_id' => \App\Models\Category::first()->id,
+            'level' => 'debutant', 'price' => 0, 'status' => 'published', 'pass_mark' => 50,
+            'visibility' => 'classe', 'program' => 'examen', 'starts_on' => '2027-05-01', 'ends_on' => '2027-06-15',
+            'modules' => [['title' => 'Semaine 1', 'lessons' => [['title' => 'QCM 1', 'type' => 'quiz', 'duration' => 10,
+                'questions' => [['question' => '2 + 2 ?', 'type' => 'single', 'points' => 1, 'options' => [['label' => '4', 'is_correct' => true], ['label' => '5', 'is_correct' => false]]]]]]]],
+        ])->assertSessionHasNoErrors();
+        $course = Course::where('title', 'Préparer l’examen de fin d’année')->firstOrFail();
+        $this->assertSame('published', $course->status);
+        $this->assertSame('examen', $course->program);
+        $this->assertNotNull($course->join_code);
+
+        // Invisible dans le catalogue et pour un inconnu.
+        $this->get('/cours?q=examen de fin')->assertInertia(fn (Assert $page) => $page->where('courses.total', 0));
+        $stranger = User::factory()->create();
+        $this->actingAs($stranger)->get("/cours/{$course->slug}")->assertNotFound();
+        $this->post("/cours/{$course->slug}/inscription")->assertForbidden();
+
+        // Invitations par e-mail.
+        $invited = User::factory()->create(['email' => 'binta@example.com']);
+        $this->actingAs($teacher)->post("/admin/cours/{$course->slug}/invitations", ['emails' => "binta@example.com, nouveau@example.com\npas-un-mail"])->assertSessionHasErrors('emails');
+        $this->post("/admin/cours/{$course->slug}/invitations", ['emails' => "binta@example.com, nouveau@example.com"])->assertSessionHas('success');
+        \Illuminate\Support\Facades\Notification::assertSentOnDemandTimes(\App\Notifications\CourseInvitationNotification::class, 2);
+
+        // Travaux avec date limite, dates limites du programme, annonce.
+        $this->post("/admin/cours/{$course->slug}/travaux", ['title' => 'TD : sujets 2025', 'kind' => 'td', 'instructions' => 'Traitez le sujet 1.', 'due_at' => now()->addDays(3)->format('Y-m-d H:i')])->assertSessionHas('success');
+        $quiz = $course->lessons()->first();
+        $this->put("/admin/cours/{$course->slug}/dates-limites", ['deadlines' => [$quiz->id => now()->addDays(5)->format('Y-m-d H:i')]])->assertSessionHas('success');
+        $this->assertNotNull($quiz->fresh()->due_at);
+        $this->post("/admin/cours/{$course->slug}/annonces", ['body' => 'Examen blanc samedi à 9 h.'])->assertSessionHas('success');
+        $this->get("/admin/cours/{$course->slug}/classe")->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->component('Admin/Classroom')
+            ->has('invitations', 2)
+            ->has('assignments', 1)
+            ->where('assignments.0.kind_label', 'TD')
+            ->has('lessons', 1));
+
+        // L'élève voit l'invitation, l'accepte et entre dans la classe.
+        $invitation = \App\Models\CourseInvitation::where('email', 'binta@example.com')->firstOrFail();
+        $this->actingAs($invited)->get('/espace')->assertInertia(fn (Assert $page) => $page->where('invitations.0.course', $course->title));
+        $this->actingAs($stranger)->post("/invitations/{$invitation->token}/accepter")->assertForbidden();
+        $this->actingAs($invited)->get("/invitations/{$invitation->token}")->assertOk()->assertInertia(fn (Assert $page) => $page->component('Classroom/Invitation')->where('invitation.mine', true));
+        $this->post("/invitations/{$invitation->token}/accepter")->assertRedirect("/classe/{$course->slug}");
+        $this->assertTrue($invited->enrollments()->where('course_id', $course->id)->exists());
+        $this->get("/classe/{$course->slug}")->assertInertia(fn (Assert $page) => $page
+            ->component('Classroom/Show')
+            ->where('announcements.0.body', 'Examen blanc samedi à 9 h.')
+            ->has('work', 2)
+            ->where('work.0.label', 'TD'));
+        $this->get("/apprendre/{$course->slug}/{$quiz->id}")->assertInertia(fn (Assert $page) => $page->where('lesson.due', fn ($d) => filled($d)));
+
+        // Rejoindre avec le code de la classe.
+        $this->actingAs($stranger)->post('/rejoindre', ['code' => 'MAUVAIS'])->assertSessionHasErrors('code');
+        $this->post('/rejoindre', ['code' => strtolower($course->join_code)])->assertRedirect("/classe/{$course->slug}");
+        $this->assertTrue($stranger->enrollments()->where('course_id', $course->id)->exists());
+
+        // Un autre formateur n'a pas accès à la classe.
+        $this->actingAs(User::where('email', 'awa.diop@example.com')->first())->get("/admin/cours/{$course->slug}/classe")->assertForbidden();
+
+        // Le maître retire un élève.
+        $this->actingAs($teacher)->delete("/admin/cours/{$course->slug}/eleves/{$stranger->id}")->assertSessionHas('success');
+        $this->assertFalse($stranger->enrollments()->where('course_id', $course->id)->exists());
+    }
+
+    public function test_students_and_parents_write_to_the_teacher(): void
+    {
+        $teacher = User::where('email', 'pape.sy@example.com')->firstOrFail();
+        $child = User::where('email', 'eleve@example.com')->firstOrFail();
+        $parent = User::where('email', 'parent@example.com')->firstOrFail();
+        $other = User::where('email', 'awa.diop@example.com')->firstOrFail();
+
+        // La classe de démonstration : l'élève y est inscrit, l'apprenante a une invitation en attente.
+        $this->actingAs($this->learner())->get('/espace')->assertInertia(fn (Assert $page) => $page->has('invitations', 1));
+        $this->actingAs($child)->get('/espace')->assertInertia(fn (Assert $page) => $page->where('classes.0.title', 'Révisions de Noël : maths CM1'));
+
+        $this->actingAs($child)->post('/messages', ['recipient_id' => $teacher->id, 'body' => 'Merci pour le TD !'])->assertRedirect("/espace/messages?avec={$teacher->id}");
+        $this->post('/messages', ['recipient_id' => $other->id, 'body' => 'Bonjour'])->assertForbidden();
+
+        $this->actingAs($parent)->get("/espace/messages?avec={$teacher->id}")->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->component('Messages')
+            ->where('partner.can_reply', true)
+            ->has('thread', 2));
+        $this->assertSame(0, \App\Models\Message::where('recipient_id', $parent->id)->whereNull('read_at')->count());
+
+        $this->actingAs($teacher)->get('/admin/messages')->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('layout', 'admin')
+            ->where('unreadMessages', 3)
+            ->has('conversations', 2));
+        $this->post('/messages', ['recipient_id' => $child->id, 'body' => 'Oui, le QCM compte.'])->assertRedirect("/admin/messages?avec={$child->id}");
+        $this->post('/messages', ['recipient_id' => $this->learner()->id, 'body' => 'Bonjour'])->assertForbidden();
+    }
 }
