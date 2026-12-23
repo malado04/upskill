@@ -24,7 +24,7 @@ const nav = computed(() => user.value?.role === 'parent' ? [
     { label: 'Tableau de bord', href: '/espace', icon: LayoutGrid },
     { label: 'Mes cours', href: '/espace/cours', icon: GraduationCap },
     { label: 'Mes parcours', href: '/parcours', icon: Route },
-    { label: 'Livres numériques', href: '/espace/livres', icon: BookOpen },
+    { label: 'Livres numériques', href: '/livres', icon: BookOpen },
     { label: 'Devoirs', href: '/espace/devoirs', icon: ClipboardCheck, badge: pending.value },
     { label: 'Certificats', href: '/espace/certificats', icon: Award },
     { label: 'Messages', href: '/espace/messages', icon: MessageSquare, badge: unread.value },

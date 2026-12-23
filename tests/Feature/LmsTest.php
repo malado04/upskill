@@ -483,6 +483,49 @@ class LmsTest extends TestCase
         $this->delete("/rendus/fichiers/{$files[0]->id}")->assertForbidden();
     }
 
+    public function test_digital_library_and_public_certificate_check(): void
+    {
+        Storage::fake('local');
+        Storage::fake('public');
+        $admin = User::where('role', User::ROLE_ADMIN)->firstOrFail();
+        $course = Course::where('slug', 'mathematiques-cm1-les-fractions')->firstOrFail();
+
+        // L'administration dépose un PDF réservé aux inscrits d'un cours.
+        $this->actingAs($admin)->post('/admin/livres', ['title' => 'Exercices de fractions', 'license' => 'Document de la mairie', 'is_published' => true, 'downloadable' => false, 'course_id' => $course->id])
+            ->assertSessionHasErrors('file');
+        $this->post('/admin/livres', [
+            'title' => 'Exercices de fractions', 'author' => 'Équipe', 'license' => 'Document de la mairie', 'is_published' => true, 'downloadable' => false,
+            'course_id' => $course->id, 'file' => UploadedFile::fake()->create('fractions.pdf', 300, 'application/pdf'), 'cover' => UploadedFile::fake()->image('c.jpg'),
+        ])->assertRedirect('/admin/livres');
+        $book = \App\Models\Book::where('title', 'Exercices de fractions')->firstOrFail();
+        Storage::disk('local')->assertExists($book->file_path);
+        $this->post('/admin/livres', ['title' => 'Virus', 'license' => 'x', 'file' => UploadedFile::fake()->create('v.exe', 10, 'application/x-msdownload')])->assertSessionHasErrors('file');
+
+        // Le catalogue est public ; la lecture demande un compte, et ici l'inscription au cours.
+        auth()->logout();
+        $this->get('/livres')->assertInertia(fn (Assert $page) => $page->component('Books/Index')->where('books.data', fn ($b) => collect($b)->contains('slug', $book->slug)));
+        $this->get("/livres/{$book->slug}")->assertInertia(fn (Assert $page) => $page->where('canRead', false));
+        $this->get("/livres/{$book->slug}/fichier")->assertRedirect('/connexion');
+        $student = User::factory()->create(['role' => User::ROLE_STUDENT]);
+        $this->actingAs($student)->get("/livres/{$book->slug}/fichier")->assertForbidden();
+        $this->post("/cours/{$course->slug}/inscription");
+        $this->get("/livres/{$book->slug}")->assertInertia(fn (Assert $page) => $page->where('canRead', true));
+        $this->get("/livres/{$book->slug}/fichier")->assertOk()->assertHeader('content-type', 'application/pdf');
+        $this->get("/livres/{$book->slug}/fichier?telecharger=1")->assertForbidden(); // téléchargement non autorisé
+        $this->assertSame(1, $book->fresh()->reads);
+        $this->get('/espace/livres')->assertRedirect('/livres');
+        $this->get('/admin/livres')->assertForbidden();
+
+        // Vérification publique d'un certificat
+        $certificate = \App\Models\Certificate::firstOrFail();
+        auth()->logout();
+        $this->get("/verifier-certificat/{$certificate->code}")->assertInertia(fn (Assert $page) => $page
+            ->component('CertificateVerify')->where('result.valid', true)->where('result.name', $certificate->user->name)->missing('result.email'));
+        $this->get('/verifier-certificat?code='.strtolower($certificate->code))->assertInertia(fn (Assert $page) => $page->where('result.valid', true));
+        $this->get('/verifier-certificat/PN-FAUX0000')->assertInertia(fn (Assert $page) => $page->where('result.valid', false));
+        $this->get('/verifier-certificat')->assertInertia(fn (Assert $page) => $page->where('result', null));
+    }
+
     public function test_parent_follows_children_and_creates_their_account(): void
     {
         $parent = User::where('email', 'parent@example.com')->firstOrFail();

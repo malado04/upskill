@@ -254,6 +254,8 @@ class CatalogueSeeder extends Seeder
 
         $this->seedClassrooms($instructors, $categories, $levels, $child, $parent, $learner);
 
+        $this->seedBooks($categories, $levels);
+
         // Une demande de paiement en attente, à confirmer dans « Revenus et paiements ».
         \App\Models\Payment::create(['user_id' => $learner->id, 'course_id' => $courses['Couture : patrons et finitions']->id, 'amount' => 5000, 'reference' => 'PN-DEMO25']);
 
@@ -512,6 +514,55 @@ class CatalogueSeeder extends Seeder
         \Illuminate\Support\Facades\Storage::disk('public')->put($path, $pdf);
 
         return $path;
+    }
+
+    /** Quelques livres de démonstration (PDF générés d'une page, à remplacer par les vrais livres). */
+    private function seedBooks($categories, $levels): void
+    {
+        $cat = fn (string $name) => collect($categories)->first(fn ($c) => $c->name === $name)?->id;
+        $level = fn (string $slug) => \App\Models\EducationLevel::where('slug', $slug)->value('id');
+        foreach ([
+            ['Fables choisies de La Fontaine', 'Jean de La Fontaine', 'Douze fables à lire et à apprendre : Le Corbeau et le Renard, La Cigale et la Fourmi, Le Lièvre et la Tortue…', 'Domaine public', 'primaire', 24, 'Français'],
+            ['Cahier de calcul mental CM1', 'Équipe pédagogique de Pikine Nord', 'Trente fiches d’entraînement au calcul mental, avec les corrigés.', 'Document de la mairie', 'primaire', 32, 'Mathématiques'],
+            ['Créer sa petite entreprise : le guide pratique', 'Centre multimédia de Pikine Nord', 'Les étapes pour lancer une activité : idée, budget, NINEA, premiers clients.', 'Document de la mairie', null, 48, 'Entrepreneuriat'],
+        ] as [$title, $author, $summary, $license, $lvl, $pages, $domain]) {
+            $slug = \Illuminate\Support\Str::slug($title);
+            $path = "livres/{$slug}.pdf";
+            \Illuminate\Support\Facades\Storage::disk('local')->put($path, self::bookPdf($title, $author));
+            \App\Models\Book::create([
+                'title' => $title, 'slug' => $slug, 'author' => $author, 'summary' => $summary, 'license' => $license,
+                'education_level_id' => $lvl ? $level($lvl) : null, 'pages' => $pages, 'is_published' => true,
+                'file_path' => $path, 'file_size' => \Illuminate\Support\Facades\Storage::disk('local')->size($path),
+                'category_id' => $cat($domain),
+            ]);
+        }
+    }
+
+    /** PDF minimal d'une page avec le titre : juste pour la démonstration. */
+    private static function bookPdf(string $title, string $author): string
+    {
+        $esc = fn ($t) => str_replace(['\\', '(', ')'], ['\\\\', '\\(', '\\)'], iconv('UTF-8', 'Windows-1252//TRANSLIT', $t));
+        $stream = "BT /F1 22 Tf 60 760 Td ({$esc($title)}) Tj ET\nBT /F1 14 Tf 60 730 Td ({$esc($author)}) Tj ET\nBT /F1 12 Tf 60 690 Td ({$esc('Livre de démonstration : remplacez ce fichier par le vrai PDF.')}) Tj ET";
+        $objects = [
+            '<< /Type /Catalog /Pages 2 0 R >>',
+            '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+            '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+            "<< /Length ".strlen($stream)." >>\nstream\n{$stream}\nendstream",
+            '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
+        ];
+        $pdf = "%PDF-1.4\n";
+        $offsets = [];
+        foreach ($objects as $i => $obj) {
+            $offsets[] = strlen($pdf);
+            $pdf .= ($i + 1)." 0 obj\n{$obj}\nendobj\n";
+        }
+        $xref = strlen($pdf);
+        $pdf .= "xref\n0 ".(count($objects) + 1)."\n0000000000 65535 f \n";
+        foreach ($offsets as $o) {
+            $pdf .= sprintf("%010d 00000 n \n", $o);
+        }
+
+        return $pdf."trailer\n<< /Size ".(count($objects) + 1)." /Root 1 0 R >>\nstartxref\n{$xref}\n%%EOF";
     }
 
     private function seedQuestions(Lesson $lesson, ?array $questions): void

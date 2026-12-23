@@ -29,11 +29,11 @@ Route::get('/cours', [CourseController::class, 'index'])->name('courses.index');
 Route::get('/cours/{course}', [CourseController::class, 'show'])->name('courses.show');
 Route::get('/parcours', [PathController::class, 'index'])->name('paths.index');
 Route::get('/parcours/{path}', [PathController::class, 'show'])->name('paths.show');
-Route::get('/livres', fn () => Inertia::render('ComingSoon', [
-    'layout' => 'public',
-    'title' => 'Livres numériques',
-    'text' => 'La bibliothèque de livres numériques arrive bientôt. En attendant, découvrez nos cours.',
-]))->name('ebooks');
+Route::get('/verifier-certificat/{code?}', [CertificateController::class, 'verify'])->middleware('throttle:30,1')->name('certificates.verify');
+Route::redirect('/espace/livres', '/livres');
+Route::get('/livres', [\App\Http\Controllers\BookController::class, 'index'])->name('ebooks');
+Route::get('/livres/{book}', [\App\Http\Controllers\BookController::class, 'show'])->name('books.show');
+Route::get('/livres/{book}/fichier', [\App\Http\Controllers\BookController::class, 'file'])->middleware('auth')->name('books.file');
 foreach (['conditions' => 'Conditions d’utilisation', 'confidentialite' => 'Politique de confidentialité', 'cookies' => 'Politique des cookies'] as $slug => $title) {
     Route::get("/{$slug}", fn () => Inertia::render('Legal', ['title' => $title]))->name("legal.{$slug}");
 }
@@ -129,6 +129,7 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::put('/categories/{category}', [ManageController::class, 'updateCategory'])->name('categories.update');
     Route::delete('/categories/{category}', [ManageController::class, 'destroyCategory'])->name('categories.destroy');
 
+    Route::resource('livres', \App\Http\Controllers\Admin\BookController::class)->except('show')->parameters(['livres' => 'book'])->names('books');
     Route::get('/revenus', [\App\Http\Controllers\Admin\PaymentController::class, 'index'])->name('payments');
     Route::post('/revenus/debloquer', [\App\Http\Controllers\Admin\PaymentController::class, 'grant'])->name('payments.grant');
     Route::post('/paiements/{payment}/confirmer', [\App\Http\Controllers\Admin\PaymentController::class, 'confirm'])->name('payments.confirm');

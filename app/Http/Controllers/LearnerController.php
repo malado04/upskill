@@ -218,6 +218,5 @@ class LearnerController extends Controller
     }
 
     public const SECTIONS = [
-        'livres' => ['title' => 'Livres numériques', 'text' => 'La bibliothèque de livres numériques arrive bientôt.'],
     ];
 }

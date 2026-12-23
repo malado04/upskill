@@ -27,6 +27,7 @@ const print = () => window.print();
                 <div><div class="text-muted">Formateur</div><div class="font-semibold">{{ certificate.instructor ?? '—' }}</div></div>
                 <div><div class="text-muted">N° de certificat</div><div class="font-semibold">{{ certificate.code }}</div></div>
             </div>
+            <p class="text-xs text-muted">Vérifier l’authenticité : {{ certificate.verify_url }}</p>
         </article>
     </div>
 </template>
