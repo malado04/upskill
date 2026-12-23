@@ -20,6 +20,11 @@ class AssignmentSubmission extends Model
         return $this->belongsTo(Assignment::class);
     }
 
+    public function files(): HasMany
+    {
+        return $this->hasMany(SubmissionFile::class)->orderBy('position');
+    }
+
     public function comments(): HasMany
     {
         return $this->hasMany(SubmissionComment::class)->oldest('id');

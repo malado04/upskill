@@ -126,7 +126,7 @@ class ManageController extends Controller
         $user = $request->user();
 
         return Inertia::render('Admin/Assignments', [
-            'assignments' => Assignment::with(['course:id,title', 'submissions.user:id,name', 'submissions.comments.author:id,name,role'])
+            'assignments' => Assignment::with(['course:id,title', 'submissions.user:id,name', 'submissions.comments.author:id,name,role', 'submissions.files'])
                 ->when(! $user->isAdmin(), fn ($q) => $q->whereHas('course', fn ($c) => $c->where('instructor_id', $user->id)))
                 ->orderByDesc('due_at')
                 ->get()
@@ -142,6 +142,7 @@ class ManageController extends Controller
                         'grade' => $s->grade,
                         'sent' => $s->created_at->locale('fr')->diffForHumans(),
                         'comments' => $s->comments->map->toView($user)->values(),
+                        'files' => $s->files->map->toView()->values(),
                     ]),
                 ]),
         ]);

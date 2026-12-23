@@ -1,5 +1,6 @@
 <script setup>
 import ProgressBar from '@/Components/ProgressBar.vue';
+import SubmissionFiles from '@/Components/SubmissionFiles.vue';
 import LearnerLayout from '@/Layouts/LearnerLayout.vue';
 import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
 import { Award, BookOpen, ClipboardCheck, ListChecks, Route, Target, UserPlus } from 'lucide-vue-next';
@@ -147,6 +148,19 @@ const scoreClass = (score) => (score === null ? 'text-muted' : score >= 70 ? 'te
                         </div>
                     </section>
                 </div>
+
+                <section v-if="child.works.length" class="flex flex-col gap-3">
+                    <h3 class="font-bold">Derniers devoirs rendus</h3>
+                    <div v-for="w in child.works" :key="w.id" class="flex flex-col gap-2 rounded-xl bg-sand-100 px-4 py-3 text-sm">
+                        <div class="flex items-center justify-between gap-3">
+                            <span class="flex min-w-0 flex-col"><b class="truncate font-semibold">{{ w.title }}</b><span class="truncate text-muted">{{ w.course }} · {{ w.when }}</span></span>
+                            <span class="font-display shrink-0 text-lg font-extrabold" :class="scoreClass(w.grade)">{{ w.grade === null ? 'À corriger' : `${w.grade} %` }}</span>
+                        </div>
+                        <p v-if="w.answer" class="line-clamp-3 whitespace-pre-line text-ink-soft">{{ w.answer }}</p>
+                        <SubmissionFiles :files="w.files" />
+                        <p v-if="w.comment" class="rounded-lg bg-white px-3 py-2"><b class="font-semibold">Le maître :</b> {{ w.comment }}</p>
+                    </div>
+                </section>
 
                 <div v-if="child.paths.length || child.history.length" class="flex flex-wrap gap-6">
                     <section v-if="child.paths.length" class="flex min-w-0 flex-[1_1_320px] flex-col gap-3">

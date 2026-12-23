@@ -45,6 +45,18 @@ class ParentController extends Controller
                     'pending_assignments' => CourseProgress::pendingAssignmentsCount($child),
                     'certificates' => $child->certificates()->count(),
                 ],
+                // Devoirs rendus : copie (texte, photos, PDF), note et commentaires du maître.
+                'works' => AssignmentSubmission::where('user_id', $child->id)->with(['assignment.course:id,title', 'files', 'comments.author:id,name,role'])
+                    ->latest('updated_at')->take(5)->get()->map(fn (AssignmentSubmission $s) => [
+                        'id' => $s->id,
+                        'title' => $s->assignment->title,
+                        'course' => $s->assignment->course->title,
+                        'grade' => $s->grade,
+                        'answer' => $s->answer,
+                        'files' => $s->files->map->toView()->values(),
+                        'comment' => $s->comments->filter(fn ($c) => $c->author->isStaff())->last()?->body,
+                        'when' => $s->updated_at->locale('fr')->diffForHumans(),
+                    ])->values(),
                 'courses' => $courses->take(6)->map(fn ($c) => [
                     'slug' => $c['slug'],
                     'title' => $c['title'],

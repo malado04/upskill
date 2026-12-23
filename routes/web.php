@@ -57,6 +57,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/espace/cours', [LearnerController::class, 'courses'])->name('learner.courses');
     Route::get('/espace/devoirs', [LearnerController::class, 'assignments'])->name('learner.assignments');
     Route::post('/espace/devoirs/{assignment}', [LearnerController::class, 'submitAssignment'])->name('learner.assignments.submit');
+    Route::get('/rendus/fichiers/{file}', [LearnerController::class, 'submissionFile'])->name('submissions.file');
+    Route::delete('/rendus/fichiers/{file}', [LearnerController::class, 'destroySubmissionFile'])->name('submissions.file.destroy');
     Route::post('/rendus/{submission}/commentaires', [\App\Http\Controllers\Admin\ManageController::class, 'comment'])->middleware('throttle:30,1')->name('submissions.comment');
     Route::get('/espace/certificats', [LearnerController::class, 'certificates'])->name('learner.certificates');
     Route::get('/espace/profil', [LearnerController::class, 'profile'])->name('learner.profile');

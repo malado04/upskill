@@ -1,5 +1,6 @@
 <script setup>
 import CommentThread from '@/Components/CommentThread.vue';
+import SubmissionFiles from '@/Components/SubmissionFiles.vue';
 import AdminLayout from '@/Layouts/AdminLayout.vue';
 import { Head, router } from '@inertiajs/vue3';
 import { reactive } from 'vue';
@@ -27,7 +28,8 @@ const saveGrade = (s) => router.put(`/admin/rendus/${s.id}`, { grade: grades[s.i
                 <div class="flex flex-wrap items-start gap-4">
                     <div class="flex min-w-[200px] flex-1 flex-col gap-1">
                         <b class="font-semibold">{{ s.student }} <span class="font-normal text-muted">· envoyé {{ s.sent }}</span></b>
-                        <p class="whitespace-pre-line rounded-xl bg-sand-50 px-3 py-2 text-[15px]">{{ s.answer }}</p>
+                        <p v-if="s.answer" class="whitespace-pre-line rounded-xl bg-sand-50 px-3 py-2 text-[15px]">{{ s.answer }}</p>
+                        <SubmissionFiles :files="s.files" />
                     </div>
                     <form class="flex min-w-[260px] flex-[0_1_340px] flex-col gap-2" @submit.prevent="saveGrade(s)">
                         <div class="flex items-center gap-2">

@@ -446,6 +446,43 @@ class LmsTest extends TestCase
             ->where('stats.students.0.name', 'Moussa Diallo'));
     }
 
+    public function test_homework_can_be_sent_as_photos_or_pdf(): void
+    {
+        Storage::fake('local');
+        $teacher = User::where('email', 'pape.sy@example.com')->firstOrFail();
+        $child = User::where('email', 'eleve@example.com')->firstOrFail();
+        $parent = User::where('email', 'parent@example.com')->firstOrFail();
+        $course = Course::where('join_code', 'NOEL25')->firstOrFail();
+        $assignment = $course->assignments()->create(['user_id' => $teacher->id, 'title' => 'Problème sur papier', 'kind' => 'devoir']);
+
+        // Rien envoyé : refusé. Photos de deux pages sans texte : accepté.
+        $this->actingAs($child)->post("/espace/devoirs/{$assignment->id}", [])->assertSessionHasErrors('answer');
+        $this->post("/espace/devoirs/{$assignment->id}", ['files' => [UploadedFile::fake()->image('page1.jpg'), UploadedFile::fake()->image('page2.jpg')]])->assertSessionHasNoErrors();
+        $submission = \App\Models\AssignmentSubmission::where('assignment_id', $assignment->id)->where('user_id', $child->id)->firstOrFail();
+        $this->assertSame(2, $submission->files()->count());
+        // Ajouter un PDF ensuite ; un fichier interdit est refusé.
+        $this->post("/espace/devoirs/{$assignment->id}", ['files' => [UploadedFile::fake()->create('suite.pdf', 200, 'application/pdf')]])->assertSessionHasNoErrors();
+        $this->post("/espace/devoirs/{$assignment->id}", ['files' => [UploadedFile::fake()->create('virus.exe', 10, 'application/x-msdownload')]])->assertSessionHasErrors('files.0');
+        $files = $submission->files()->get();
+        $this->assertSame([1, 2, 3], $files->pluck('position')->all());
+
+        // Visible de l'élève, de son parent et du maître ; pas d'un autre élève.
+        $this->get("/rendus/fichiers/{$files[0]->id}")->assertOk();
+        $this->actingAs($parent)->get("/rendus/fichiers/{$files[0]->id}")->assertOk();
+        $this->actingAs($teacher)->get("/rendus/fichiers/{$files[2]->id}")->assertOk();
+        $this->actingAs($this->learner())->get("/rendus/fichiers/{$files[0]->id}")->assertForbidden();
+        $this->actingAs($teacher)->get('/admin/devoirs')->assertInertia(fn (Assert $page) => $page
+            ->where('assignments', fn ($list) => collect($list)->flatMap(fn ($a) => $a['submissions'])->contains(fn ($s) => $s['id'] === $submission->id && count($s['files']) === 3)));
+        $this->actingAs($parent)->get('/parent')->assertInertia(fn (Assert $page) => $page
+            ->where('children.0.works', fn ($w) => collect($w)->contains(fn ($x) => $x['id'] === $submission->id && count($x['files']) === 3)));
+
+        // L'élève retire une page avant la correction, plus après.
+        $this->actingAs($child)->delete("/rendus/fichiers/{$files[1]->id}")->assertSessionHas('success');
+        Storage::disk('local')->assertMissing($files[1]->path);
+        $submission->update(['grade' => 70]);
+        $this->delete("/rendus/fichiers/{$files[0]->id}")->assertForbidden();
+    }
+
     public function test_parent_follows_children_and_creates_their_account(): void
     {
         $parent = User::where('email', 'parent@example.com')->firstOrFail();

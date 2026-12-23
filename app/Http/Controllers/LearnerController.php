@@ -52,7 +52,7 @@ class LearnerController extends Controller
     {
         $user = $request->user();
 
-        $assignments = Assignment::with(['course:id,title', 'submissions' => fn ($q) => $q->where('user_id', $user->id)->with('comments.author:id,name,role')])
+        $assignments = Assignment::with(['course:id,title', 'submissions' => fn ($q) => $q->where('user_id', $user->id)->with(['comments.author:id,name,role', 'files'])])
             ->whereIn('course_id', $user->enrollments()->select('course_id'))
             ->orderByDesc('due_at')
             ->get()
@@ -76,6 +76,7 @@ class LearnerController extends Controller
                     'answer' => $submission?->answer,
                     'grade' => $submission?->grade,
                     'submission_id' => $submission?->id,
+                    'files' => $submission ? $submission->files->map->toView()->values() : [],
                     'comments' => $submission ? $submission->comments->map->toView($user)->values() : [],
                 ];
             });
@@ -88,13 +89,53 @@ class LearnerController extends Controller
         $user = $request->user();
         abort_unless($user->enrollments()->where('course_id', $assignment->course_id)->exists(), 403);
 
-        $data = $request->validate(['answer' => ['required', 'string', 'max:10000']]);
-
         $submission = AssignmentSubmission::firstOrNew(['assignment_id' => $assignment->id, 'user_id' => $user->id]);
         abort_if($submission->grade !== null, 422, 'Ce devoir est déjà corrigé.');
-        $submission->fill($data)->save();
+        $already = $submission->exists ? $submission->files()->count() : 0;
 
-        return back()->with('success', 'Devoir envoyé.');
+        // Réponse écrite, ou photos des pages (prises au téléphone), ou PDF : au moins l'un des deux.
+        $data = $request->validate([
+            'answer' => [$already ? 'nullable' : 'required_without:files', 'nullable', 'string', 'max:10000'],
+            'files' => ['nullable', 'array', 'max:'.max(0, 10 - $already)],
+            'files.*' => ['file', 'max:10240', 'mimes:jpg,jpeg,png,webp,heic,heif,pdf'],
+        ], [
+            'answer.required_without' => 'Écrivez votre réponse ou ajoutez la photo de votre copie.',
+            'files.max' => 'Dix fichiers au maximum par devoir.',
+            'files.*.mimes' => 'Envoyez des photos (JPG, PNG, HEIC) ou un PDF.',
+            'files.*.max' => 'Chaque fichier doit faire moins de 10 Mo.',
+        ]);
+
+        $submission->answer = $data['answer'] ?? $submission->answer;
+        $submission->save();
+        foreach ($request->file('files', []) as $i => $file) {
+            $submission->files()->create([
+                'path' => $file->store("devoirs/{$assignment->id}", 'local'),
+                'name' => mb_substr($file->getClientOriginalName(), 0, 200),
+                'mime' => $file->getMimeType(),
+                'size' => $file->getSize(),
+                'position' => $already + $i + 1,
+            ]);
+        }
+
+        return back()->with('success', 'Devoir envoyé au maître.');
+    }
+
+    /** Fichier d'un devoir : seulement l'élève, ses parents et le maître. */
+    public function submissionFile(Request $request, \App\Models\SubmissionFile $file): \Symfony\Component\HttpFoundation\StreamedResponse
+    {
+        abort_unless($file->canBeSeenBy($request->user()), 403);
+        $inline = str_starts_with($file->mime, 'image/') || $file->mime === 'application/pdf';
+
+        return \Illuminate\Support\Facades\Storage::disk('local')->response($file->path, $file->name, ['Content-Type' => $file->mime, 'X-Content-Type-Options' => 'nosniff'], $inline ? 'inline' : 'attachment');
+    }
+
+    /** L'élève retire une page avant la correction. */
+    public function destroySubmissionFile(Request $request, \App\Models\SubmissionFile $file): RedirectResponse
+    {
+        abort_unless($file->submission->user_id === $request->user()->id && $file->submission->grade === null, 403);
+        $file->delete();
+
+        return back()->with('success', 'Fichier retiré.');
     }
 
     public function certificates(Request $request): Response
