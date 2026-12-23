@@ -11,6 +11,7 @@ defineProps({
     paths: Array,
     featured: Array,
     nextEvent: Object,
+    news: { type: Array, default: () => [] },
 });
 
 const formatNumber = (n) => new Intl.NumberFormat('fr-FR').format(n);
@@ -173,6 +174,19 @@ const steps = [
             </div>
         </section>
 
+        <section v-if="news.length" class="mx-auto max-w-[1240px] px-6 pt-20">
+            <div class="mb-6 flex flex-wrap items-end justify-between gap-3">
+                <h2 class="text-[28px] font-extrabold sm:text-[32px]">Actualités</h2>
+                <Link href="/actualites" class="flex items-center gap-1.5 font-semibold text-brand-600">Toutes les actualités <ArrowRight class="size-4" aria-hidden="true" /></Link>
+            </div>
+            <div class="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-6">
+                <Link v-for="n in news" :key="n.slug" :href="`/actualites/${n.slug}`" class="card flex flex-col gap-2 !rounded-[20px] p-5 hover:-translate-y-0.5 transition">
+                    <span class="text-sm text-muted">{{ n.date }}</span>
+                    <b class="text-lg leading-snug font-bold">{{ n.title }}</b>
+                    <span class="text-[15px] text-ink-soft">{{ n.summary }}</span>
+                </Link>
+            </div>
+        </section>
         <section v-if="nextEvent" id="actus" class="mx-auto max-w-[1240px] px-6 py-20">
             <div class="flex flex-wrap items-center justify-between gap-8 rounded-[28px] bg-brand-700 p-8 text-white sm:p-14">
                 <div class="flex flex-[1_1_420px] flex-col gap-3">

@@ -34,8 +34,10 @@ Route::redirect('/espace/livres', '/livres');
 Route::get('/livres', [\App\Http\Controllers\BookController::class, 'index'])->name('ebooks');
 Route::get('/livres/{book}', [\App\Http\Controllers\BookController::class, 'show'])->name('books.show');
 Route::get('/livres/{book}/fichier', [\App\Http\Controllers\BookController::class, 'file'])->middleware('auth')->name('books.file');
+Route::get('/actualites', [\App\Http\Controllers\NewsController::class, 'index'])->name('news.index');
+Route::get('/actualites/{news}', [\App\Http\Controllers\NewsController::class, 'show'])->name('news.show');
 foreach (['conditions' => 'Conditions d’utilisation', 'confidentialite' => 'Politique de confidentialité', 'cookies' => 'Politique des cookies'] as $slug => $title) {
-    Route::get("/{$slug}", fn () => Inertia::render('Legal', ['title' => $title]))->name("legal.{$slug}");
+    Route::get("/{$slug}", fn () => Inertia::render('Legal', ['title' => $title, 'body' => \App\Models\Setting::get("legal_{$slug}")]))->name("legal.{$slug}");
 }
 
 // Authentification
@@ -129,6 +131,13 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::put('/categories/{category}', [ManageController::class, 'updateCategory'])->name('categories.update');
     Route::delete('/categories/{category}', [ManageController::class, 'destroyCategory'])->name('categories.destroy');
 
+    Route::get('/pages', [\App\Http\Controllers\Admin\SiteController::class, 'pages'])->name('pages');
+    Route::post('/actualites', [\App\Http\Controllers\Admin\SiteController::class, 'storeNews'])->name('news.store');
+    Route::put('/actualites/{news}', [\App\Http\Controllers\Admin\SiteController::class, 'updateNews'])->name('news.update');
+    Route::delete('/actualites/{news}', [\App\Http\Controllers\Admin\SiteController::class, 'destroyNews'])->name('news.destroy');
+    Route::put('/pages-legales', [\App\Http\Controllers\Admin\SiteController::class, 'updateLegal'])->name('legal.update');
+    Route::get('/parametres', [\App\Http\Controllers\Admin\SiteController::class, 'settings'])->name('settings');
+    Route::put('/parametres', [\App\Http\Controllers\Admin\SiteController::class, 'updateSettings'])->name('settings.update');
     Route::resource('livres', \App\Http\Controllers\Admin\BookController::class)->except('show')->parameters(['livres' => 'book'])->names('books');
     Route::get('/revenus', [\App\Http\Controllers\Admin\PaymentController::class, 'index'])->name('payments');
     Route::post('/revenus/debloquer', [\App\Http\Controllers\Admin\PaymentController::class, 'grant'])->name('payments.grant');

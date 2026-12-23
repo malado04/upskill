@@ -170,7 +170,7 @@ class LmsTest extends TestCase
 
     public function test_every_menu_page_renders(): void
     {
-        foreach (['/livres', '/livres/fables-choisies-de-la-fontaine', '/verifier-certificat', '/conditions', '/confidentialite', '/cookies', '/parcours', '/parcours/devenir-entrepreneur'] as $url) {
+        foreach (['/livres', '/livres/fables-choisies-de-la-fontaine', '/verifier-certificat', '/actualites', '/actualites/les-revisions-de-noel-sont-ouvertes', '/conditions', '/confidentialite', '/cookies', '/parcours', '/parcours/devenir-entrepreneur'] as $url) {
             $this->get($url)->assertOk();
         }
 
@@ -524,6 +524,38 @@ class LmsTest extends TestCase
         $this->get('/verifier-certificat?code='.strtolower($certificate->code))->assertInertia(fn (Assert $page) => $page->where('result.valid', true));
         $this->get('/verifier-certificat/PN-FAUX0000')->assertInertia(fn (Assert $page) => $page->where('result.valid', false));
         $this->get('/verifier-certificat')->assertInertia(fn (Assert $page) => $page->where('result', null));
+    }
+
+    public function test_admin_publishes_news_and_changes_settings(): void
+    {
+        Storage::fake('public');
+        $admin = User::where('role', User::ROLE_ADMIN)->firstOrFail();
+
+        $this->get('/')->assertInertia(fn (Assert $page) => $page->has('news', 2));
+        $this->actingAs($admin)->post('/admin/actualites', ['title' => 'Fermeture pour la Tabaski', 'body' => 'Le centre sera fermé.', 'is_published' => true, 'cover' => UploadedFile::fake()->image('a.jpg')])->assertSessionHas('success');
+        $news = \App\Models\News::where('title', 'Fermeture pour la Tabaski')->firstOrFail();
+        $this->post("/admin/actualites/{$news->slug}", ['_method' => 'put', 'title' => 'Fermeture pour la Tabaski', 'body' => 'Fermé lundi et mardi.', 'is_published' => true])->assertSessionHas('success');
+        // Une actualité programmée plus tard n'apparaît pas encore.
+        $this->post('/admin/actualites', ['title' => 'Plus tard', 'body' => 'x', 'is_published' => true, 'published_at' => now()->addWeek()->format('Y-m-d')]);
+        auth()->logout();
+        $this->get('/actualites')->assertInertia(fn (Assert $page) => $page->component('News/Index')->where('news.data.0.title', 'Fermeture pour la Tabaski')->where('news.data', fn ($d) => ! collect($d)->contains('title', 'Plus tard')));
+        $this->get("/actualites/{$news->slug}")->assertInertia(fn (Assert $page) => $page->where('item.body', 'Fermé lundi et mardi.'));
+        $this->get('/actualites/plus-tard')->assertNotFound();
+
+        // Pages légales et réglages
+        $this->actingAs($admin)->put('/admin/pages-legales', ['conditions' => 'Article 1 : respecter les autres.', 'confidentialite' => '', 'cookies' => ''])->assertSessionHas('success');
+        $this->get('/conditions')->assertInertia(fn (Assert $page) => $page->where('body', 'Article 1 : respecter les autres.'));
+        $this->put('/admin/parametres', [
+            'contact_address' => 'Mairie de Pikine Nord, Dakar', 'contact_phone' => '33 800 00 00', 'contact_email' => 'contact@exemple.sn',
+            'banner' => 'Centre fermé le 25 décembre.', 'registration_open' => false, 'whatsapp_country' => '221', 'ai_enabled' => false, 'ai_monthly_budget_usd' => 10,
+        ])->assertSessionHas('success');
+        $this->assertFalse(\App\Services\AiAssistant::enabled());
+        auth()->logout();
+        $this->get('/')->assertInertia(fn (Assert $page) => $page->where('banner', 'Centre fermé le 25 décembre.')->where('contact.phone', '33 800 00 00'));
+        $this->get('/inscription')->assertInertia(fn (Assert $page) => $page->where('registrationOpen', false));
+        $this->post('/inscription', ['account' => 'student', 'name' => 'X', 'email' => 'x@example.com', 'password' => 'motdepasse1', 'password_confirmation' => 'motdepasse1'])->assertForbidden();
+
+        $this->actingAs(User::where('email', 'pape.sy@example.com')->first())->get('/admin/parametres')->assertForbidden();
     }
 
     public function test_parent_follows_children_and_creates_their_account(): void

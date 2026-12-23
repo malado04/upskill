@@ -25,6 +25,7 @@ class HomeController extends Controller
             ->get();
 
         return Inertia::render('Home', [
+            'news' => \App\Models\News::visible()->latest('published_at')->take(3)->get()->map->toCard(),
             'stats' => [
                 'students' => User::where('role', User::ROLE_STUDENT)->count(),
                 'courses' => Course::listed()->count(),

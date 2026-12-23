@@ -255,6 +255,12 @@ class CatalogueSeeder extends Seeder
         $this->seedClassrooms($instructors, $categories, $levels, $child, $parent, $learner);
 
         $this->seedBooks($categories, $levels);
+        foreach ([
+            ['Les révisions de Noël sont ouvertes', 'Les maîtres peuvent créer leur classe en ligne et inviter leurs élèves par e-mail, par code ou sur WhatsApp.', "Pendant les vacances, les maîtres de Pikine Nord proposent des révisions en ligne.\n\nChaque classe a son groupe de discussion, ses QCM corrigés et ses devoirs à rendre, même en photo.", 1],
+            ['Nouveaux livres dans la bibliothèque', 'Fables, cahier de calcul mental et guide de création d’entreprise à lire en ligne.', "Trois nouveaux livres sont disponibles dans la bibliothèque numérique. Ils se lisent gratuitement avec votre compte.", 4],
+        ] as [$title, $summary, $body, $days]) {
+            \App\Models\News::create(['title' => $title, 'slug' => \Illuminate\Support\Str::slug($title), 'summary' => $summary, 'body' => $body, 'is_published' => true, 'published_at' => now()->subDays($days)]);
+        }
 
         // Une demande de paiement en attente, à confirmer dans « Revenus et paiements ».
         \App\Models\Payment::create(['user_id' => $learner->id, 'course_id' => $courses['Couture : patrons et finitions']->id, 'amount' => 5000, 'reference' => 'PN-DEMO25']);

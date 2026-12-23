@@ -19,6 +19,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        // Les réglages modifiés dans l'administration passent avant le .env.
+        \App\Models\Setting::applyToConfig();
     }
 }

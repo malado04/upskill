@@ -45,6 +45,7 @@ class AuthController extends Controller
 
     public function register(Request $request): RedirectResponse
     {
+        abort_unless(\App\Models\Setting::get('registration_open', '1') === '1', 403, 'Les inscriptions sont fermées pour le moment.');
         $data = $request->validate([
             'name' => ['required', 'string', 'max:120'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],

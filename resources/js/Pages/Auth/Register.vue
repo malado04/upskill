@@ -10,7 +10,8 @@ const submit = () => form.post('/inscription', { onFinish: () => form.reset('pas
 <template>
     <Head title="Créer un compte" />
     <AuthCard title="Créer un compte" subtitle="Rejoignez la plateforme de formation de la Mairie de Pikine Nord.">
-        <form class="flex flex-col gap-5" @submit.prevent="submit">
+        <p v-if="!$page.props.registrationOpen" class="rounded-xl bg-amber-50 px-4 py-3 text-[15px] text-amber-700">Les inscriptions sont fermées pour le moment. Revenez bientôt ou contactez le centre multimédia de la mairie.</p>
+        <form v-else class="flex flex-col gap-5" @submit.prevent="submit">
             <fieldset>
                 <legend class="field-label">Je suis</legend>
                 <div class="grid grid-cols-2 gap-2.5">

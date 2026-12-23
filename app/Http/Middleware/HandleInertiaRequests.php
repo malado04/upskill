@@ -40,6 +40,8 @@ class HandleInertiaRequests extends Middleware
             ...parent::share($request),
             'appName' => config('app.name'),
             'contact' => config('lms.contact'),
+            'banner' => fn () => \App\Models\Setting::get('banner'),
+            'registrationOpen' => fn () => \App\Models\Setting::get('registration_open', '1') === '1',
             'pendingAssignments' => fn () => $request->user() ? CourseProgress::pendingAssignmentsCount($request->user()) : 0,
             'unreadNotifications' => fn () => $request->user()?->unreadNotifications()->count() ?? 0,
             'unreadMessages' => fn () => $request->user() ? \App\Models\Message::unreadCount($request->user()) : 0,

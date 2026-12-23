@@ -243,7 +243,5 @@ class ManageController extends Controller
     }
 
     public const SECTIONS = [
-        'pages' => ['title' => 'Actualités et pages', 'group' => 'Gestion', 'text' => 'L’édition des actualités et des pages légales sera ajoutée dans une prochaine version.'],
-        'parametres' => ['title' => 'Paramètres', 'group' => 'Gestion', 'text' => 'Les paramètres de la plateforme se règlent pour l’instant dans le fichier .env.'],
     ];
 }

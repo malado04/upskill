@@ -8,6 +8,7 @@ import { computed, ref } from 'vue';
 const page = usePage();
 const user = computed(() => page.props.auth.user);
 const contact = computed(() => page.props.contact ?? {});
+const banner = computed(() => page.props.banner);
 const open = ref(false);
 
 const nav = [
@@ -15,13 +16,14 @@ const nav = [
     { label: 'Cours', href: '/cours', match: (url) => url.startsWith('/cours') },
     { label: 'Parcours', href: '/parcours', match: (url) => url.startsWith('/parcours') },
     { label: 'Livres numériques', href: '/livres', match: (url) => url.startsWith('/livres') },
-    { label: 'Actualités', href: '/#actus', match: () => false },
+    { label: 'Actualités', href: '/actualites', match: (url) => url.startsWith('/actualites') },
     { label: 'Contact', href: '#contact', match: () => false },
 ];
 </script>
 
 <template>
     <div class="min-h-screen">
+        <p v-if="banner" class="bg-amber-300 px-6 py-2.5 text-center text-[15px] font-semibold text-ink" role="status">{{ banner }}</p>
         <header class="sticky top-0 z-40 border-b border-sand-300 bg-white/95 backdrop-blur">
             <nav class="mx-auto flex max-w-[1240px] items-center gap-8 px-6 py-3.5">
                 <Link href="/" aria-label="Accueil LMS Pikine Nord"><BrandLogo subtitle="Formation en ligne · Mairie" /></Link>
