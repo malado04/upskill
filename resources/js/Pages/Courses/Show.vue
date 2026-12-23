@@ -1,11 +1,14 @@
 <script setup>
 import ProgressBar from '@/Components/ProgressBar.vue';
+import ReviewCard from '@/Components/ReviewCard.vue';
+import ReviewForm from '@/Components/ReviewForm.vue';
+import ReviewSummary from '@/Components/ReviewSummary.vue';
 import PublicLayout from '@/Layouts/PublicLayout.vue';
 import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
 import { Award, BookOpen, CirclePlay, Clock, FileQuestion, Signal, Star, Users } from 'lucide-vue-next';
 import { computed } from 'vue';
 
-const props = defineProps({ course: Object, enrolled: Boolean, progress: Number, pendingPayment: { type: String, default: null } });
+const props = defineProps({ course: Object, enrolled: Boolean, progress: Number, pendingPayment: { type: String, default: null }, reviews: Object });
 
 const page = usePage();
 const user = computed(() => page.props.auth.user);
@@ -28,7 +31,7 @@ const enroll = () => form.post(route('courses.enroll', props.course.slug));
                     <h1 class="text-[32px] leading-tight font-extrabold sm:text-[42px]">{{ course.title }}</h1>
                     <p class="max-w-[640px] text-lg leading-relaxed text-[#C9D3CE]">{{ course.summary }}</p>
                     <ul class="mt-2 flex flex-wrap gap-x-6 gap-y-2 text-[15px] text-[#C9D3CE]">
-                        <li v-if="course.rating" class="flex items-center gap-1.5"><Star class="size-4 fill-amber-300 text-amber-300" aria-hidden="true" /> {{ course.rating }}</li>
+                        <li v-if="course.rating" class="flex items-center gap-1.5"><Star class="size-4 fill-amber-300 text-amber-300" aria-hidden="true" /> <a href="#avis" class="text-white underline-offset-2 hover:underline">{{ course.rating }} ({{ reviews.summary.count }} avis)</a></li>
                         <li class="flex items-center gap-1.5"><Users class="size-4" aria-hidden="true" /> {{ course.students }} apprenants</li>
                         <li class="flex items-center gap-1.5"><Signal class="size-4" aria-hidden="true" /> {{ course.level }}</li>
                         <li class="flex items-center gap-1.5"><Clock class="size-4" aria-hidden="true" /> {{ course.duration }}</li>
@@ -96,6 +99,16 @@ const enroll = () => form.post(route('courses.enroll', props.course.slug));
                                 </li>
                             </ul>
                         </div>
+                    </div>
+                </section>
+                <section id="avis" class="flex flex-col gap-5">
+                    <h2 class="text-2xl font-extrabold">Avis des élèves</h2>
+                    <div v-if="reviews.summary.count" class="card !rounded-2xl p-6"><ReviewSummary :summary="reviews.summary" /></div>
+                    <ReviewForm v-if="enrolled" :action="route('reviews.course.store', course.slug)" :mine="reviews.mine" placeholder="Qu’avez-vous pensé de ce cours ? Le maître, les exercices, le rythme…" />
+                    <p v-else class="text-[15px] text-muted">Seuls les élèves inscrits à ce cours peuvent donner leur avis.</p>
+                    <p v-if="!reviews.items.length" class="text-[15px] text-muted">Pas encore d’avis sur ce cours.</p>
+                    <div class="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-4">
+                        <ReviewCard v-for="r in reviews.items" :key="r.id" :review="r" />
                     </div>
                 </section>
             </div>

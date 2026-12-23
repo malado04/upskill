@@ -260,6 +260,7 @@ class CatalogueSeeder extends Seeder
         \App\Models\TutoringRequest::create(['contact_name' => 'Mamadou Sarr', 'phone' => '77 123 45 67', 'child_name' => 'Binta Sarr', 'school_class' => '3e',
             'subjects' => ['Français', 'Sciences physiques'], 'offer' => 'remise', 'format' => 'centre', 'availability' => 'Après 17 h',
             'message' => 'Binta prépare le BFEM et a des difficultés en physique.']);
+        $this->seedReviews();
         // Code fixe pour essayer la vérification publique : /verifier-certificat/PN-DEMO2026
         \App\Models\Certificate::whereHas('user', fn ($q) => $q->where('email', 'apprenant@example.com'))->oldest('id')->first()?->update(['code' => 'PN-DEMO2026']);
 
@@ -767,5 +768,36 @@ class CatalogueSeeder extends Seeder
         imagedestroy($img);
 
         return (string) ob_get_clean();
+    }
+
+    /** Avis de démonstration : sur la plateforme et sur les cours suivis. La note des cours vient des avis. */
+    private function seedReviews(): void
+    {
+        $site = [
+            ['parent@example.com', 5, 'Je vois les devoirs de Moussa, ses notes et les messages du maître au même endroit. Ça change tout pour suivre sa scolarité.'],
+            ['eleve@example.com', 5, 'Les QCM avec la correction expliquée m’aident beaucoup pour réviser.'],
+            ['apprenant@example.com', 4, 'Des cours clairs et utiles. J’aimerais plus de vidéos en wolof.'],
+            ['ibou.seck@example.com', 2, 'Le site est lent quand la connexion est mauvaise au quartier.'],
+        ];
+        foreach ($site as $i => [$email, $rating, $body]) {
+            if ($user = User::where('email', $email)->first()) {
+                \App\Models\Review::create(['user_id' => $user->id, 'rating' => $rating, 'body' => $body, 'created_at' => now()->subDays(10 - $i)]);
+            }
+        }
+
+        $comments = [5 => 'Excellent cours, très bien expliqué.', 4 => 'Bon cours, les exercices sont utiles.', 3 => 'Correct, mais il faudrait plus d’exemples.'];
+        $notes = [5, 4, 5, 3, 4, 5];
+        \App\Models\Enrollment::with('user')->get()->each(function ($enrollment, $i) use ($comments, $notes) {
+            if (! $enrollment->user || $enrollment->user->email === 'apprenant@example.com' && $i % 2) {
+                return;
+            }
+            $rating = $notes[$i % count($notes)];
+            \App\Models\Review::firstOrCreate(['user_id' => $enrollment->user_id, 'course_id' => $enrollment->course_id],
+                ['rating' => $rating, 'body' => $comments[$rating] ?? null, 'created_at' => now()->subDays($i % 9)]);
+        });
+        // Un avis masqué par l'administration, pour la démonstration de la modération.
+        \App\Models\Review::whereNotNull('course_id')->latest('id')->first()?->update(['body' => 'Message hors sujet avec un numéro de téléphone.', 'rating' => 1, 'is_hidden' => true]);
+        // Les cours sans avis n'affichent pas de note.
+        Course::whereDoesntHave('reviews')->update(['rating' => null]);
     }
 }

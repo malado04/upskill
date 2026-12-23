@@ -85,6 +85,7 @@ const nav = [
                     <Link href="/livres" class="hover:text-white">Livres numériques</Link>
                     <Link href="/actualites" class="hover:text-white">Actualités</Link>
                     <Link href="/verifier-certificat" class="hover:text-white">Vérifier un certificat</Link>
+                    <Link href="/avis" class="hover:text-white">Avis</Link>
                     <Link href="/espace" class="hover:text-white">Mon espace</Link>
                 </div>
                 <div class="flex flex-col gap-2.5 text-[15px]">

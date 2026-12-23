@@ -25,6 +25,8 @@ class HomeController extends Controller
             ->get();
 
         return Inertia::render('Home', [
+            'testimonials' => \App\Models\Review::site()->visible()->where('rating', '>=', 4)->whereNotNull('body')->with('user:id,name,role')->latest()->take(3)->get()->map->toPublic(),
+            'siteRating' => \App\Models\Review::summary(\App\Models\Review::query()->site()),
             'news' => \App\Models\News::visible()->latest('published_at')->take(3)->get()->map->toCard(),
             'stats' => [
                 'students' => User::where('role', User::ROLE_STUDENT)->count(),

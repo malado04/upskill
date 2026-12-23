@@ -106,6 +106,18 @@ class Course extends Model
         return $this->hasMany(CourseInvitation::class);
     }
 
+    public function reviews(): HasMany
+    {
+        return $this->hasMany(Review::class)->latest();
+    }
+
+    /** La note affichée est la moyenne des avis visibles des élèves. */
+    public function refreshRating(): void
+    {
+        $avg = $this->reviews()->visible()->avg('rating');
+        $this->forceFill(['rating' => $avg ? round($avg, 1) : null])->saveQuietly();
+    }
+
     public function liveSessions(): \Illuminate\Database\Eloquent\Relations\HasMany
     {
         return $this->hasMany(LiveSession::class)->orderBy('starts_at');

@@ -170,7 +170,7 @@ class LmsTest extends TestCase
 
     public function test_every_menu_page_renders(): void
     {
-        foreach (['/livres', '/livres/fables-choisies-de-la-fontaine', '/verifier-certificat', '/actualites', '/actualites/les-revisions-de-noel-sont-ouvertes', '/soutien-scolaire', '/conditions', '/confidentialite', '/cookies', '/parcours', '/parcours/devenir-entrepreneur'] as $url) {
+        foreach (['/livres', '/livres/fables-choisies-de-la-fontaine', '/verifier-certificat', '/actualites', '/actualites/les-revisions-de-noel-sont-ouvertes', '/soutien-scolaire', '/avis', '/conditions', '/confidentialite', '/cookies', '/parcours', '/parcours/devenir-entrepreneur'] as $url) {
             $this->get($url)->assertOk();
         }
 
@@ -180,7 +180,7 @@ class LmsTest extends TestCase
         }
 
         $this->actingAs(User::where('role', 'admin')->first());
-        foreach (['/admin', '/admin/cours', '/admin/categories', '/admin/devoirs', '/admin/certificats', '/admin/apprenants', '/admin/staff', '/admin/niveaux', '/admin/parcours', '/admin/parcours/create', '/admin/examens', '/admin/calendrier', '/admin/livres', '/admin/livres/create', '/admin/messages', '/admin/revenus', '/admin/pages', '/admin/parametres', '/admin/soutien'] as $url) {
+        foreach (['/admin', '/admin/cours', '/admin/categories', '/admin/devoirs', '/admin/certificats', '/admin/apprenants', '/admin/staff', '/admin/niveaux', '/admin/parcours', '/admin/parcours/create', '/admin/examens', '/admin/calendrier', '/admin/livres', '/admin/livres/create', '/admin/messages', '/admin/revenus', '/admin/pages', '/admin/parametres', '/admin/soutien', '/admin/avis'] as $url) {
             $this->get($url)->assertOk();
         }
     }
@@ -597,6 +597,50 @@ class LmsTest extends TestCase
         $this->assertSame('en_cours', $req->fresh()->status);
         $this->actingAs($parent)->get('/parent')->assertInertia(fn (Assert $page) => $page->where('tutoring', fn ($t) => ! array_key_exists('notes', collect($t)->firstWhere('reference', $req->reference))));
         $this->get('/admin/soutien')->assertForbidden();
+    }
+
+    public function test_reviews_on_courses_and_platform_are_moderated(): void
+    {
+        $admin = User::where('role', User::ROLE_ADMIN)->firstOrFail();
+        $student = User::where('email', 'eleve@example.com')->firstOrFail();
+        $course = $student->courses()->where('visibility', 'public')->firstOrFail();
+        $other = Course::where('status', 'published')->where('visibility', 'public')->whereNotIn('id', $student->courses()->select('courses.id'))->firstOrFail();
+
+        // Seuls les inscrits notent un cours ; un avis par personne, modifiable.
+        $this->actingAs($student)->post("/cours/{$other->slug}/avis", ['rating' => 5])->assertForbidden();
+        $this->post("/cours/{$course->slug}/avis", ['rating' => 6])->assertSessionHasErrors('rating');
+        $this->post("/cours/{$course->slug}/avis", ['rating' => 2, 'body' => 'Trop rapide pour moi.'])->assertSessionHas('success');
+        $this->post("/cours/{$course->slug}/avis", ['rating' => 4, 'body' => 'Finalement très bien.'])->assertSessionHas('success');
+        $this->assertSame(1, \App\Models\Review::where('user_id', $student->id)->where('course_id', $course->id)->count());
+        $review = \App\Models\Review::where('user_id', $student->id)->where('course_id', $course->id)->first();
+        $this->assertSame(4, $review->rating);
+        $expected = round(\App\Models\Review::where('course_id', $course->id)->where('is_hidden', false)->avg('rating'), 1);
+        $this->assertEquals($expected, $course->fresh()->rating);
+        $this->get("/cours/{$course->slug}")->assertInertia(fn (Assert $page) => $page->where('reviews.mine.rating', 4)
+            ->where('reviews.items', fn ($items) => collect($items)->contains('body', 'Finalement très bien.') && ! collect($items)->contains(fn ($r) => isset($r['email']))));
+
+        // Avis sur la plateforme
+        $this->post('/avis', ['rating' => 5, 'body' => 'Super plateforme !'])->assertSessionHas('success');
+        auth()->logout();
+        $this->post('/avis', ['rating' => 5])->assertRedirect('/connexion');
+        $this->get('/avis')->assertInertia(fn (Assert $page) => $page->component('Reviews/Index')->where('reviews.data', fn ($d) => collect($d)->contains('body', 'Super plateforme !')));
+        $this->get('/')->assertInertia(fn (Assert $page) => $page->has('testimonials')->where('siteRating.count', fn ($c) => $c >= 1));
+
+        // L'administrateur masque : l'avis disparaît du site et de la note du cours.
+        $this->actingAs($student)->get('/admin/avis')->assertForbidden();
+        $this->actingAs($admin)->get('/admin/avis?filtre=cours')->assertInertia(fn (Assert $page) => $page->component('Admin/Reviews'));
+        $this->put("/admin/avis/{$review->id}/visibilite")->assertSessionHas('success');
+        $this->assertTrue($review->fresh()->is_hidden);
+        $this->get("/cours/{$course->slug}")->assertInertia(fn (Assert $page) => $page->where('reviews.items', fn ($items) => ! collect($items)->contains('id', $review->id)));
+        $avg = \App\Models\Review::where('course_id', $course->id)->where('is_hidden', false)->avg('rating');
+        $this->assertEquals($avg ? round($avg, 1) : null, $course->fresh()->rating);
+        $this->put("/admin/avis/{$review->id}/visibilite");
+        $this->assertFalse($review->fresh()->is_hidden);
+
+        // L'auteur peut supprimer son avis, personne d'autre.
+        $this->actingAs(User::where('email', 'parent@example.com')->first())->delete("/avis/{$review->id}")->assertForbidden();
+        $this->actingAs($student)->delete("/avis/{$review->id}")->assertSessionHas('success');
+        $this->assertModelMissing($review);
     }
 
     public function test_admin_publishes_news_and_changes_settings(): void

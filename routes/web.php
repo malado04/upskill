@@ -36,6 +36,7 @@ Route::get('/livres/{book}', [\App\Http\Controllers\BookController::class, 'show
 Route::get('/livres/{book}/fichier', [\App\Http\Controllers\BookController::class, 'file'])->middleware('auth')->name('books.file');
 Route::get('/soutien-scolaire', [\App\Http\Controllers\TutoringController::class, 'show'])->name('tutoring.show');
 Route::post('/soutien-scolaire', [\App\Http\Controllers\TutoringController::class, 'store'])->middleware('throttle:5,1')->name('tutoring.store');
+Route::get('/avis', [\App\Http\Controllers\ReviewController::class, 'index'])->name('reviews.index');
 Route::get('/actualites', [\App\Http\Controllers\NewsController::class, 'index'])->name('news.index');
 Route::get('/actualites/{news}', [\App\Http\Controllers\NewsController::class, 'show'])->name('news.show');
 foreach (['conditions' => 'Conditions d’utilisation', 'confidentialite' => 'Politique de confidentialité', 'cookies' => 'Politique des cookies'] as $slug => $title) {
@@ -81,6 +82,9 @@ Route::middleware('auth')->group(function () {
     Route::get('/rejoindre/{code}', [ClassroomController::class, 'joinLink'])->name('classroom.join.link');
     Route::post('/rejoindre', [ClassroomController::class, 'join'])->middleware('throttle:10,1')->name('classroom.join');
     Route::get('/classe/{course}', [ClassroomController::class, 'show'])->name('classroom.show');
+    Route::post('/avis', [\App\Http\Controllers\ReviewController::class, 'storeSite'])->middleware('throttle:10,1')->name('reviews.site.store');
+    Route::post('/cours/{course}/avis', [\App\Http\Controllers\ReviewController::class, 'storeCourse'])->middleware('throttle:10,1')->name('reviews.course.store');
+    Route::delete('/avis/{review}', [\App\Http\Controllers\ReviewController::class, 'destroy'])->name('reviews.destroy');
     Route::get('/visio/{live}', [\App\Http\Controllers\LiveSessionController::class, 'show'])->name('live.show');
     Route::get('/espace/messages', [MessageController::class, 'index'])->name('messages');
     Route::get('/admin/messages', [MessageController::class, 'index'])->middleware('admin:staff')->name('admin.messages');
@@ -140,6 +144,8 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::delete('/categories/{category}', [ManageController::class, 'destroyCategory'])->name('categories.destroy');
 
     Route::get('/pages', [\App\Http\Controllers\Admin\SiteController::class, 'pages'])->name('pages');
+    Route::get('/avis', [\App\Http\Controllers\Admin\ReviewController::class, 'index'])->name('reviews');
+    Route::put('/avis/{review}/visibilite', [\App\Http\Controllers\Admin\ReviewController::class, 'toggle'])->name('reviews.toggle');
     Route::post('/actualites', [\App\Http\Controllers\Admin\SiteController::class, 'storeNews'])->name('news.store');
     Route::put('/actualites/{news}', [\App\Http\Controllers\Admin\SiteController::class, 'updateNews'])->name('news.update');
     Route::delete('/actualites/{news}', [\App\Http\Controllers\Admin\SiteController::class, 'destroyNews'])->name('news.destroy');

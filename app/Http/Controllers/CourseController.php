@@ -119,6 +119,11 @@ class CourseController extends Controller
                 ]),
             ],
             'enrolled' => $enrolled,
+            'reviews' => [
+                'summary' => \App\Models\Review::summary($course->reviews()->getQuery()),
+                'items' => $course->reviews()->visible()->with('user:id,name,role')->take(20)->get()->map->toPublic(),
+                'mine' => $enrolled ? $course->reviews()->where('user_id', $user->id)->first()?->only(['id', 'rating', 'body', 'is_hidden']) : null,
+            ],
             'pendingPayment' => $user && ! $enrolled ? \App\Models\Payment::where('user_id', $user->id)->where('course_id', $course->id)->where('status', 'pending')->value('reference') : null,
             'progress' => $enrolled ? CourseProgress::percent($user, $course) : null,
         ]);

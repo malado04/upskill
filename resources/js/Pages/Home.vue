@@ -1,4 +1,6 @@
 <script setup>
+import ReviewCard from '@/Components/ReviewCard.vue';
+import StarRating from '@/Components/StarRating.vue';
 import CourseCard from '@/Components/CourseCard.vue';
 import PublicLayout from '@/Layouts/PublicLayout.vue';
 import { Head, Link } from '@inertiajs/vue3';
@@ -12,6 +14,8 @@ defineProps({
     featured: Array,
     nextEvent: Object,
     news: { type: Array, default: () => [] },
+    testimonials: { type: Array, default: () => [] },
+    siteRating: { type: Object, default: null },
 });
 
 const formatNumber = (n) => new Intl.NumberFormat('fr-FR').format(n);
@@ -174,6 +178,18 @@ const steps = [
             </div>
         </section>
 
+        <section v-if="testimonials.length" class="mx-auto max-w-[1240px] px-6 pt-20">
+            <div class="mb-6 flex flex-wrap items-end justify-between gap-3">
+                <div class="flex flex-col gap-1">
+                    <h2 class="text-[28px] font-extrabold sm:text-[32px]">Ils nous font confiance</h2>
+                    <span v-if="siteRating?.average" class="flex items-center gap-2 text-ink-soft"><StarRating :model-value="siteRating.average" /> {{ String(siteRating.average).replace('.', ',') }} sur 5 · {{ siteRating.count }} avis</span>
+                </div>
+                <Link href="/avis" class="flex items-center gap-1.5 font-semibold text-brand-600">Tous les avis <ArrowRight class="size-4" aria-hidden="true" /></Link>
+            </div>
+            <div class="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-6">
+                <ReviewCard v-for="r in testimonials" :key="r.id" :review="r" />
+            </div>
+        </section>
         <section v-if="news.length" class="mx-auto max-w-[1240px] px-6 pt-20">
             <div class="mb-6 flex flex-wrap items-end justify-between gap-3">
                 <h2 class="text-[28px] font-extrabold sm:text-[32px]">Actualités</h2>

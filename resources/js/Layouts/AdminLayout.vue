@@ -23,6 +23,7 @@ import {
     UserCog,
     Wallet,
     HandHelping,
+    Star,
 } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
 
@@ -68,6 +69,7 @@ const allGroups = computed(() => [
         items: [
             { label: 'Revenus et paiements', href: '/admin/revenus', icon: Wallet, admin: true },
             { label: 'Actualités et pages', href: '/admin/pages', icon: Newspaper, admin: true },
+            { label: 'Avis', href: '/admin/avis', icon: Star, admin: true },
             { label: 'Calendrier', href: '/admin/calendrier', icon: CalendarDays, admin: true },
             { label: 'Paramètres', href: '/admin/parametres', icon: Settings, admin: true },
         ],

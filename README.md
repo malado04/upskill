@@ -133,13 +133,17 @@ Créés par `php artisan migrate --seed`, tous avec le mot de passe `password` :
 | `ibou.seck@example.com` | Lycéen | Copie d’examen à corriger par le formateur |
 | `cheikh.gueye@example.com` | Formateur | Espace formateur limité à ses cours, assistant IA (si la clé est dans `.env`) |
 
-Pages publiques à essayer : `/soutien-scolaire`, `/actualites`, `/livres`, `/verifier-certificat/PN-DEMO2026`.
+Pages publiques à essayer : `/avis`, `/soutien-scolaire`, `/actualites`, `/livres`, `/verifier-certificat/PN-DEMO2026`.
 
 Changez ou supprimez ces comptes avant toute mise en production.
 
 ### Soutien scolaire (collège)
 
 La page publique `/soutien-scolaire` présente trois formules (répétitions, aide aux devoirs, remise à niveau) et un formulaire de demande. L’administrateur reçoit la demande dans « Soutien scolaire », contacte la famille sur WhatsApp, attribue un maître et suit le statut. Le maître voit les élèves qui lui sont confiés, et le parent suit sa demande dans son espace. Dans les données de démonstration, une demande attend un maître et une autre est confiée à `pape.sy@example.com`.
+
+### Avis
+
+Chaque cours a ses avis notés de 1 à 5 étoiles, écrits seulement par les élèves inscrits (un avis par personne, modifiable). La note du cours est la moyenne des avis visibles. La page `/avis` et l’accueil montrent les avis sur la plateforme, que toute personne connectée peut donner. Dans « Avis », l’administrateur masque ou réaffiche un avis ; il n’en modifie jamais le texte.
 
 ### Classe en visio
 
