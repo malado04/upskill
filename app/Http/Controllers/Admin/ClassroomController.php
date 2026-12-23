@@ -35,7 +35,14 @@ class ClassroomController extends Controller
         $assignments = $course->assignments()->withCount(['submissions', 'submissions as graded_count' => fn ($q) => $q->whereNotNull('grade')])
             ->orderByRaw('due_at is null')->orderBy('due_at')->get();
 
+        $lives = $course->liveSessions()->with('host:id,name')->get()->map(fn (\App\Models\LiveSession $l) => [
+            ...$l->toCard($request->user()),
+            'share_whatsapp' => \App\Http\Controllers\LiveSessionController::shareLink($l),
+        ]);
+
         return Inertia::render('Admin/Classroom', [
+            'lives' => $lives,
+            'visioDomain' => \App\Models\LiveSession::domain(),
             'course' => [
                 'slug' => $course->slug,
                 'title' => $course->title,

@@ -79,6 +79,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/rejoindre/{code}', [ClassroomController::class, 'joinLink'])->name('classroom.join.link');
     Route::post('/rejoindre', [ClassroomController::class, 'join'])->middleware('throttle:10,1')->name('classroom.join');
     Route::get('/classe/{course}', [ClassroomController::class, 'show'])->name('classroom.show');
+    Route::get('/visio/{live}', [\App\Http\Controllers\LiveSessionController::class, 'show'])->name('live.show');
     Route::get('/espace/messages', [MessageController::class, 'index'])->name('messages');
     Route::get('/admin/messages', [MessageController::class, 'index'])->middleware('admin:staff')->name('admin.messages');
     Route::post('/messages', [MessageController::class, 'store'])->middleware('throttle:30,1')->name('messages.store');
@@ -113,6 +114,9 @@ Route::middleware(['auth', 'admin:staff'])->prefix('admin')->name('admin.')->gro
     Route::post('/cours/{course}/travaux', [AdminClassroomController::class, 'storeAssignment'])->name('classroom.assignments.store');
     Route::put('/travaux/{assignment}', [AdminClassroomController::class, 'updateAssignment'])->name('classroom.assignments.update');
     Route::delete('/travaux/{assignment}', [AdminClassroomController::class, 'destroyAssignment'])->name('classroom.assignments.destroy');
+    Route::post('/cours/{course}/visios', [\App\Http\Controllers\LiveSessionController::class, 'store'])->middleware('throttle:20,1')->name('live.store');
+    Route::put('/visios/{live}', [\App\Http\Controllers\LiveSessionController::class, 'update'])->name('live.update');
+    Route::delete('/visios/{live}', [\App\Http\Controllers\LiveSessionController::class, 'destroy'])->name('live.destroy');
     Route::put('/cours/{course}/dates-limites', [AdminClassroomController::class, 'deadlines'])->name('classroom.deadlines');
     Route::post('/cours/{course}/annonces', [AdminClassroomController::class, 'storeAnnouncement'])->name('classroom.announcements.store');
     Route::delete('/annonces/{announcement}', [AdminClassroomController::class, 'destroyAnnouncement'])->name('classroom.announcements.destroy');

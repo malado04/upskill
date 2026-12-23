@@ -97,19 +97,54 @@ php artisan serve
 
 Pour MySQL, renseignez `DB_CONNECTION=mysql` et les accès dans `.env` (ce fichier ne doit jamais être versionné).
 
+### Installation sur Windows
+
+1. Installez [Laragon](https://laragon.org) (gratuit, il fournit PHP, Composer et MySQL) ou PHP 8.3+ et [Composer](https://getcomposer.org) séparément, puis [Node.js 20+](https://nodejs.org).
+2. Dans `php.ini`, activez les extensions `pdo_sqlite`, `sqlite3`, `fileinfo`, `gd`, `zip`, `mbstring` et `intl` (retirez le `;` devant la ligne), et passez `upload_max_filesize` et `post_max_size` à `50M`.
+3. Dézippez le projet, ouvrez PowerShell dans le dossier et lancez :
+
+```powershell
+composer install
+npm install
+copy .env.example .env
+php artisan key:generate
+New-Item database\database.sqlite -ItemType File
+php artisan migrate --seed
+php artisan storage:link
+npm run build
+php artisan serve
+```
+
+4. Ouvrez http://127.0.0.1:8000. Pour repartir des données de démonstration : `php artisan migrate:fresh --seed`.
+
+Si `storage:link` échoue, relancez PowerShell « en tant qu’administrateur ».
+
 ### Comptes de démonstration
 
-Créés par `php artisan migrate --seed`, avec le mot de passe `password` :
+Créés par `php artisan migrate --seed`, tous avec le mot de passe `password` :
 
-- `admin@example.com` : administrateur
-- `apprenant@example.com` : apprenante avec des cours en cours
-- `eleve@example.com` : élève du primaire (objectif : devenir médecin)
-- `parent@example.com` : parent de cet élève
-- `ibou.seck@example.com` : lycéen qui prépare une licence d’informatique, avec une copie d’examen à corriger
-- `cheikh.gueye@example.com` : formateur
-- `pape.sy@example.com` : maître de la classe privée « Révisions de Noël : maths CM1 » (code `NOEL25`), avec des messages de l’élève et de sa mère
+| Compte | Rôle | À essayer |
+|---|---|---|
+| `admin@example.com` | Administrateur | Tout le menu : cours à valider, revenus et paiements sur place, livres, actualités et pages légales, paramètres (bandeau, inscriptions, IA) |
+| `pape.sy@example.com` | Maître | Classe « Révisions de Noël : maths CM1 » (code `NOEL25`) : annonces, travaux, élèves, onglet Résultats, onglet Visio, devoir rendu en photos à corriger, messages et groupe de classe |
+| `eleve@example.com` | Élève (Moussa) | Sa classe, la visio, le devoir corrigé avec commentaires, le QCM avec correction expliquée, les messages, les livres |
+| `parent@example.com` | Parent (Fatou) | Suivi de Moussa, ses devoirs et ses photos, messages au maître |
+| `apprenant@example.com` | Apprenante adulte | Cours en cours, certificat `PN-DEMO2026`, cours payant en attente de paiement (référence `PN-DEMO25`) |
+| `ibou.seck@example.com` | Lycéen | Copie d’examen à corriger par le formateur |
+| `cheikh.gueye@example.com` | Formateur | Espace formateur limité à ses cours, assistant IA (si la clé est dans `.env`) |
+
+Pages publiques à essayer : `/actualites`, `/livres`, `/verifier-certificat/PN-DEMO2026`.
 
 Changez ou supprimez ces comptes avant toute mise en production.
+
+### Classe en visio
+
+Le maître programme une visio dans l’onglet « Visio » de sa classe. Les élèves et leurs parents sont prévenus dans leur espace et par e-mail, et le maître peut partager le lien sur WhatsApp. La salle ouvre 15 minutes avant le début.
+
+La visio utilise Jitsi Meet, un logiciel libre :
+
+- par défaut, le serveur public gratuit `meet.jit.si`. La visio s’ouvre dans un nouvel onglet, parce que meet.jit.si coupe au bout de 5 minutes les visios intégrées dans un autre site. Le premier arrivé (le maître) ouvre la salle en se connectant avec un compte Google, GitHub ou Facebook ;
+- pour l’afficher dans la page et ne dépendre de personne, la mairie peut installer son propre serveur Jitsi (gratuit, mais il faut louer un serveur) et mettre son nom dans `LMS_VISIO_DOMAIN`.
 
 ## Organisation du code
 
@@ -123,6 +158,10 @@ Changez ou supprimez ces comptes avant toute mise en production.
 - `resources/js/Components` : `CourseCard`, `ProgressBar`, `ProgressRing`, `Pagination`, `FlashMessage`…
 - `resources/js/Pages` : une page Vue par écran
 - `resources/css/app.css` : la charte (couleurs, polices, boutons, champs) sous forme de tokens Tailwind
+
+## Files d’attente
+
+Les alertes (e-mail, WhatsApp) partent en arrière-plan. En production, laissez tourner `php artisan queue:work`.
 
 ## Tests
 

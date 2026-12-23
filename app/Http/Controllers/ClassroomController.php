@@ -171,6 +171,8 @@ class ClassroomController extends Controller
                 'classmates' => $course->enrollments()->count(),
             ],
             'work' => $work,
+            'lives' => $course->liveSessions()->with('host:id,name')->get()
+                ->filter(fn ($l) => $l->state() !== 'terminee')->values()->map(fn ($l) => $l->toCard($user)),
             'announcements' => $course->announcements()->with('author:id,name')->latest()->take(20)->get()->map(fn ($a) => [
                 'id' => $a->id,
                 'body' => $a->body,

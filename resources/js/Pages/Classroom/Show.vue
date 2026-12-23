@@ -2,9 +2,9 @@
 import ProgressBar from '@/Components/ProgressBar.vue';
 import LearnerLayout from '@/Layouts/LearnerLayout.vue';
 import { Head, Link } from '@inertiajs/vue3';
-import { CheckCircle2, Clock, Megaphone, MessageSquare, Users } from 'lucide-vue-next';
+import { CheckCircle2, Clock, Megaphone, MessageSquare, Users, Video } from 'lucide-vue-next';
 
-defineProps({ course: Object, work: Array, announcements: Array });
+defineProps({ course: Object, work: Array, announcements: Array, lives: { type: Array, default: () => [] } });
 
 const statusClass = (w) =>
     w.done ? 'bg-brand-50 text-brand-700' : w.status === 'En retard' ? 'bg-[#FBE1D9] text-[#A33A1C]' : 'bg-amber-100 text-amber-700';
@@ -33,6 +33,19 @@ const statusClass = (w) =>
                     </div>
                 </div>
                 <div class="relative mt-5 flex max-w-md items-center gap-3 text-sm text-[#DDEFE5]"><ProgressBar :value="course.percent" label="Progression dans le cours" /> {{ course.percent }}%</div>
+            </section>
+
+            <section v-if="lives.length" class="card flex flex-col gap-3 !rounded-[18px] p-5">
+                <h2 class="flex items-center gap-2 text-[19px] font-bold"><Video class="size-5 text-brand-600" aria-hidden="true" /> Classe en visio</h2>
+                <div v-for="l in lives" :key="l.id" class="flex flex-wrap items-center gap-4 rounded-xl bg-sand-100 p-4">
+                    <span class="flex min-w-[220px] flex-1 flex-col gap-0.5">
+                        <b class="font-semibold">{{ l.title }}</b>
+                        <span class="text-sm text-muted">{{ l.when }} · {{ l.duration }} min<template v-if="l.host"> · avec {{ l.host }}</template></span>
+                        <span v-if="l.notes" class="text-sm text-ink-soft">{{ l.notes }}</span>
+                    </span>
+                    <a v-if="l.state === 'ouverte'" :href="l.join_url" class="btn-primary">Rejoindre la visio</a>
+                    <span v-else class="rounded-full bg-amber-100 px-3 py-1 text-sm font-semibold text-amber-700">Ouvre 15 min avant</span>
+                </div>
             </section>
 
             <div class="flex flex-wrap items-start gap-6">

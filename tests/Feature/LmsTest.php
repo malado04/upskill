@@ -526,6 +526,40 @@ class LmsTest extends TestCase
         $this->get('/verifier-certificat')->assertInertia(fn (Assert $page) => $page->where('result', null));
     }
 
+    public function test_teacher_schedules_a_class_video_call(): void
+    {
+        \Illuminate\Support\Facades\Notification::fake();
+        $teacher = User::where('email', 'pape.sy@example.com')->firstOrFail();
+        $course = Course::where('join_code', 'NOEL25')->firstOrFail();
+        $student = User::where('email', 'eleve@example.com')->firstOrFail();
+
+        $this->actingAs($teacher)->post("/admin/cours/{$course->slug}/visios", [
+            'title' => 'Calcul mental en direct', 'starts_at' => now()->addDay()->format('Y-m-d H:i'), 'duration_minutes' => 45,
+        ])->assertSessionHas('success');
+        $live = \App\Models\LiveSession::where('title', 'Calcul mental en direct')->firstOrFail();
+        $this->assertGreaterThan(30, strlen($live->room));
+        \Illuminate\Support\Facades\Notification::assertSentTo($student, \App\Notifications\LmsAlert::class, fn ($n) => $n->type === 'visio');
+        $this->get("/admin/cours/{$course->slug}/classe")->assertInertia(fn (Assert $page) => $page->where('lives', fn ($l) => collect($l)->contains('title', 'Calcul mental en direct')));
+
+        // Le maître peut ouvrir la salle à l'avance, l'élève seulement 15 minutes avant.
+        $this->get("/visio/{$live->id}")->assertInertia(fn (Assert $page) => $page->component('Live/Show')->where('live.meeting_url', fn ($u) => str_starts_with($u, 'https://meet.jit.si/'.$live->room))->where('live.embed_url', null));
+        $this->actingAs($student)->get("/classe/{$course->slug}")->assertInertia(fn (Assert $page) => $page->where('lives', fn ($l) => collect($l)->contains('title', 'Calcul mental en direct')));
+        $this->get("/visio/{$live->id}")->assertInertia(fn (Assert $page) => $page->where('live.meeting_url', null)->where('live.state', 'a_venir'));
+        $live->update(['starts_at' => now()->addMinutes(10)]);
+        $this->get("/visio/{$live->id}")->assertInertia(fn (Assert $page) => $page->where('live.state', 'ouverte')->where('live.meeting_url', fn ($u) => str_contains($u, $live->room)));
+
+        // Serveur Jitsi de la mairie : la visio s'affiche dans la page.
+        config(['lms.visio.domain' => 'visio.exemple.sn']);
+        $this->get("/visio/{$live->id}")->assertInertia(fn (Assert $page) => $page->where('live.embed_url', fn ($u) => str_starts_with($u, 'https://visio.exemple.sn/')));
+
+        // Hors de la classe : pas d'accès.
+        $this->actingAs(User::where('email', 'apprenant@example.com')->first())->get("/visio/{$live->id}")->assertForbidden();
+        $this->post("/admin/cours/{$course->slug}/visios", ['title' => 'x', 'starts_at' => now()->addDay(), 'duration_minutes' => 30])->assertForbidden();
+
+        $this->actingAs($teacher)->delete("/admin/visios/{$live->id}")->assertSessionHas('success');
+        $this->assertModelMissing($live);
+    }
+
     public function test_admin_publishes_news_and_changes_settings(): void
     {
         Storage::fake('public');

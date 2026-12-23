@@ -13,6 +13,15 @@ return [
     /*
     | Indicatif ajouté aux numéros WhatsApp saisis sans indicatif (221 = Sénégal).
     */
+    /*
+    | Classe en visio (Jitsi Meet, logiciel libre et gratuit).
+    | Vide : serveur public meet.jit.si, gratuit, la visio s'ouvre dans un nouvel onglet.
+    | Rempli avec le nom du serveur Jitsi de la mairie (ex. visio.mairie.sn) : la visio s'affiche dans la page.
+    */
+    'visio' => [
+        'domain' => env('LMS_VISIO_DOMAIN'),
+    ],
+
     'whatsapp_country' => env('LMS_WHATSAPP_COUNTRY', '221'),
 
     /*

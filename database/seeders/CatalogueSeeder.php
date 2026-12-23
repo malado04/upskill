@@ -253,8 +253,14 @@ class CatalogueSeeder extends Seeder
         LessonComment::create(['lesson_id' => $wordLesson->id, 'user_id' => $instructors['Awa Diop']->id, 'body' => 'Sélectionnez tout avec Ctrl + A, puis Accueil › Paragraphe › Interligne.', 'created_at' => now()->subDay()]);
 
         $this->seedClassrooms($instructors, $categories, $levels, $child, $parent, $learner);
+        // Code fixe pour essayer la vérification publique : /verifier-certificat/PN-DEMO2026
+        \App\Models\Certificate::whereHas('user', fn ($q) => $q->where('email', 'apprenant@example.com'))->oldest('id')->first()?->update(['code' => 'PN-DEMO2026']);
 
         $this->seedBooks($categories, $levels);
+        if ($noel = Course::where('join_code', 'NOEL25')->first()) {
+            $noel->liveSessions()->create(['user_id' => $noel->instructor_id, 'title' => 'Correction du TD de partage', 'notes' => 'Ayez votre cahier et le TD sous les yeux.', 'starts_at' => now()->addMinutes(5)->startOfMinute(), 'duration_minutes' => 60]);
+            $noel->liveSessions()->create(['user_id' => $noel->instructor_id, 'title' => 'Révision des fractions', 'starts_at' => now()->addDays(2)->setTime(10, 0), 'duration_minutes' => 45]);
+        }
         foreach ([
             ['Les révisions de Noël sont ouvertes', 'Les maîtres peuvent créer leur classe en ligne et inviter leurs élèves par e-mail, par code ou sur WhatsApp.', "Pendant les vacances, les maîtres de Pikine Nord proposent des révisions en ligne.\n\nChaque classe a son groupe de discussion, ses QCM corrigés et ses devoirs à rendre, même en photo.", 1],
             ['Nouveaux livres dans la bibliothèque', 'Fables, cahier de calcul mental et guide de création d’entreprise à lire en ligne.', "Trois nouveaux livres sont disponibles dans la bibliothèque numérique. Ils se lisent gratuitement avec votre compte.", 4],
@@ -449,6 +455,15 @@ class CatalogueSeeder extends Seeder
         $sub = \App\Models\AssignmentSubmission::create(['assignment_id' => $mental->id, 'user_id' => $child->id, 'answer' => '20 opérations faites en 6 minutes. J’ai hésité sur 7 × 8.', 'grade' => 80, 'graded_at' => now()->subHours(5)]);
         $sub->comments()->create(['user_id' => $teacher->id, 'body' => 'Très bien Moussa ! Révise la table de 7 et de 8, puis refais les opérations 12 à 15.', 'created_at' => now()->subHours(5)]);
         $sub->comments()->create(['user_id' => $child->id, 'body' => 'D’accord Monsieur, je refais ce soir.', 'created_at' => now()->subHours(4)]);
+        // Un TD rendu en photos du cahier, à corriger par le maître.
+        $td = Assignment::create(['course_id' => $noel->id, 'user_id' => $teacher->id, 'kind' => 'td', 'title' => 'Problèmes de partage',
+            'instructions' => 'Résolvez les 3 problèmes dans votre cahier, puis envoyez une photo de chaque page.', 'due_at' => now()->addDays(4)->setTime(18, 0)]);
+        $tdSub = \App\Models\AssignmentSubmission::create(['assignment_id' => $td->id, 'user_id' => $child->id, 'answer' => 'Voici mes deux pages. Je ne suis pas sûr du problème 3.']);
+        foreach (['Page 1 : problèmes 1 et 2', 'Page 2 : problème 3'] as $i => $label) {
+            $path = "devoirs/{$td->id}/cahier-page-".($i + 1).'.png';
+            \Illuminate\Support\Facades\Storage::disk('local')->put($path, $this->notebookPhoto($label));
+            $tdSub->files()->create(['path' => $path, 'name' => 'cahier-page-'.($i + 1).'.png', 'mime' => 'image/png', 'size' => \Illuminate\Support\Facades\Storage::disk('local')->size($path), 'position' => $i]);
+        }
         // Groupe de la classe
         foreach ([[$teacher, 'Bonjour à tous ! Le QCM de la semaine est en ligne. Bon courage.', 26], [$child, 'Merci Monsieur, je l’ai fait ce matin.', 22], [$teacher, 'Bravo Moussa. Regarde bien la correction de la question 2.', 21]] as [$who, $body, $h]) {
             Message::create(['sender_id' => $who->id, 'course_id' => $noel->id, 'is_group' => true, 'body' => $body, 'created_at' => now()->subHours($h)]);
@@ -723,5 +738,27 @@ class CatalogueSeeder extends Seeder
                 'modules' => [['Le mémoire', [['Construire sa problématique', 30], ['Bibliographie et citations', 30], ['Préparer la soutenance', 25], ['Quiz final', 10]]]],
             ],
         ];
+    }
+
+    /** Fausse photo de cahier (PNG) pour la démonstration des devoirs rendus en photo. */
+    private function notebookPhoto(string $label): string
+    {
+        $img = imagecreatetruecolor(900, 1200);
+        imagefill($img, 0, 0, imagecolorallocate($img, 252, 250, 242));
+        $line = imagecolorallocate($img, 170, 200, 230);
+        for ($y = 120; $y < 1200; $y += 48) {
+            imageline($img, 0, $y, 900, $y, $line);
+        }
+        imageline($img, 110, 0, 110, 1200, imagecolorallocate($img, 230, 120, 120));
+        $ink = imagecolorallocate($img, 30, 60, 140);
+        imagestring($img, 5, 140, 80, $label, $ink);
+        foreach (['24 bonbons pour 4 enfants : 24 / 4 = 6', 'Chacun a 6 bonbons.', '3/4 de 8 = 6', '1/2 de 30 = 15'] as $i => $t) {
+            imagestring($img, 5, 140, 175 + $i * 96, $t, $ink);
+        }
+        ob_start();
+        imagepng($img);
+        imagedestroy($img);
+
+        return (string) ob_get_clean();
     }
 }

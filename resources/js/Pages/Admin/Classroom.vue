@@ -2,7 +2,7 @@
 import ProgressBar from '@/Components/ProgressBar.vue';
 import AdminLayout from '@/Layouts/AdminLayout.vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { BarChart3, CalendarClock, ClipboardList, Copy, Megaphone, MessageCircle, MessageSquare, Pencil, RefreshCw, Trash2, UserPlus, Users } from 'lucide-vue-next';
+import { BarChart3, CalendarClock, Video, ClipboardList, Copy, Megaphone, MessageCircle, MessageSquare, Pencil, RefreshCw, Trash2, UserPlus, Users } from 'lucide-vue-next';
 import { ref } from 'vue';
 
 const props = defineProps({
@@ -14,6 +14,8 @@ const props = defineProps({
     announcements: Array,
     kinds: Object,
     stats: Object,
+    lives: { type: Array, default: () => [] },
+    visioDomain: String,
 });
 
 const tabs = [
@@ -21,6 +23,7 @@ const tabs = [
     { key: 'travaux', label: 'Travaux', icon: ClipboardList },
     { key: 'eleves', label: 'Élèves', icon: Users },
     { key: 'resultats', label: 'Résultats', icon: BarChart3 },
+    { key: 'visio', label: 'Visio', icon: Video },
 ];
 const tab = ref(new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '').get('onglet') ?? 'fil');
 const opts = { preserveScroll: true };
@@ -74,6 +77,22 @@ const copyCode = async () => {
         copied.value = false;
     }
 };
+// Visio
+const liveBlank = () => ({ title: '', starts_at: '', duration_minutes: 60, notes: '' });
+const live = useForm(liveBlank());
+const liveEditing = ref(null);
+const saveLive = () => {
+    const done = { ...opts, onSuccess: () => { live.defaults(liveBlank()); live.reset(); liveEditing.value = null; } };
+    if (liveEditing.value) live.put(route('admin.live.update', liveEditing.value), done);
+    else live.post(route('admin.live.store', props.course.slug), done);
+};
+const editLive = (l) => {
+    liveEditing.value = l.id;
+    Object.assign(live, { title: l.title, starts_at: l.starts_at, duration_minutes: l.duration, notes: l.notes ?? '' });
+};
+const removeLive = (l) => router.delete(route('admin.live.destroy', l.id), opts);
+const liveClass = { ouverte: 'bg-[#25D366]/20 text-[#0B5D2E]', a_venir: 'bg-amber-100 text-amber-700', terminee: 'bg-sand-200 text-muted' };
+
 const inviteStatus = { pending: ['En attente', 'bg-amber-100 text-amber-700'], declined: ['Refusée', 'bg-[#FBE1D9] text-[#A33A1C]'] };
 </script>
 
@@ -197,6 +216,43 @@ const inviteStatus = { pending: ['En attente', 'bg-amber-100 text-amber-700'], d
                     </div>
                     <button v-if="lessons.length" type="submit" class="btn-primary self-start" :disabled="deadlines.processing">Enregistrer les dates</button>
                 </form>
+            </div>
+
+            <!-- Visio -->
+            <div v-else-if="tab === 'visio'" class="flex flex-wrap items-start gap-6">
+                <form class="card flex min-w-0 flex-[1_1_320px] flex-col gap-4 !rounded-[18px] p-5" @submit.prevent="saveLive">
+                    <h2 class="text-lg font-bold">{{ liveEditing ? 'Modifier la visio' : 'Programmer une classe en visio' }}</h2>
+                    <div><label for="lv-title" class="field-label">Sujet</label><input id="lv-title" v-model="live.title" class="field" placeholder="Ex. : Correction du TD de fractions" required /><p v-if="live.errors.title" class="field-error">{{ live.errors.title }}</p></div>
+                    <div class="grid gap-4 sm:grid-cols-[1fr_140px]">
+                        <div class="min-w-0"><label for="lv-start" class="field-label">Date et heure</label><input id="lv-start" v-model="live.starts_at" type="datetime-local" class="field" required /><p v-if="live.errors.starts_at" class="field-error">{{ live.errors.starts_at }}</p></div>
+                        <div class="min-w-0"><label for="lv-dur" class="field-label">Durée</label>
+                            <select id="lv-dur" v-model="live.duration_minutes" class="field"><option :value="30">30 min</option><option :value="45">45 min</option><option :value="60">1 h</option><option :value="90">1 h 30</option><option :value="120">2 h</option></select>
+                        </div>
+                    </div>
+                    <div><label for="lv-notes" class="field-label">À préparer <span class="font-normal text-muted">(facultatif)</span></label><textarea id="lv-notes" v-model="live.notes" rows="3" class="field" placeholder="Ex. : ayez votre cahier et le TD imprimé." /></div>
+                    <div class="flex gap-3">
+                        <button type="submit" class="btn-primary" :disabled="live.processing">{{ liveEditing ? 'Enregistrer' : 'Programmer et prévenir les élèves' }}</button>
+                        <button v-if="liveEditing" type="button" class="btn-secondary" @click="liveEditing = null; live.reset()">Annuler</button>
+                    </div>
+                    <p class="text-sm text-muted">La visio passe par Jitsi Meet ({{ visioDomain }}), gratuit, sans installation : un navigateur ou l’application Jitsi Meet sur téléphone suffit. Les élèves la rejoignent depuis leur classe, 15 minutes avant le début.</p>
+                </form>
+                <section class="flex min-w-0 flex-[2_1_420px] flex-col gap-3">
+                    <p v-if="!lives.length" class="card p-6 text-center text-muted">Aucune visio programmée.</p>
+                    <article v-for="l in lives" :key="l.id" class="card flex flex-wrap items-center gap-4 !rounded-[18px] p-5">
+                        <span class="flex size-12 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600"><Video class="size-6" aria-hidden="true" /></span>
+                        <span class="flex min-w-[200px] flex-1 flex-col gap-0.5">
+                            <b class="font-semibold">{{ l.title }}</b>
+                            <span class="text-sm text-muted">{{ l.when }} · {{ l.duration }} min</span>
+                        </span>
+                        <span class="rounded-full px-2.5 py-0.5 text-xs font-semibold" :class="liveClass[l.state]">{{ l.state_label }}</span>
+                        <div v-if="l.state !== 'terminee'" class="flex flex-wrap gap-2">
+                            <a :href="l.join_url" class="btn-primary !min-h-10 !px-3 text-sm">Lancer la visio</a>
+                            <a :href="l.share_whatsapp" target="_blank" rel="noopener" class="flex min-h-10 items-center gap-1.5 rounded-lg bg-[#25D366] px-3 text-sm font-semibold text-[#0B3D22]"><MessageCircle class="size-4" aria-hidden="true" /> WhatsApp</a>
+                            <button type="button" class="flex size-10 items-center justify-center rounded-lg hover:bg-sand-200" :aria-label="`Modifier ${l.title}`" @click="editLive(l)"><Pencil class="size-4" /></button>
+                        </div>
+                        <button type="button" class="flex size-10 items-center justify-center rounded-lg text-[#B3261E] hover:bg-[#FBE1D9]" :aria-label="`Supprimer ${l.title}`" @click="removeLive(l)"><Trash2 class="size-4" /></button>
+                    </article>
+                </section>
             </div>
 
             <!-- Élèves -->

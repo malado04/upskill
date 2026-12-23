@@ -106,6 +106,11 @@ class Course extends Model
         return $this->hasMany(CourseInvitation::class);
     }
 
+    public function liveSessions(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(LiveSession::class)->orderBy('starts_at');
+    }
+
     public function announcements(): HasMany
     {
         return $this->hasMany(Announcement::class);
