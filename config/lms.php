@@ -11,6 +11,28 @@ return [
     ],
 
     /*
+    | Indicatif ajouté aux numéros WhatsApp saisis sans indicatif (221 = Sénégal).
+    */
+    'whatsapp_country' => env('LMS_WHATSAPP_COUNTRY', '221'),
+
+    /*
+    | Alertes WhatsApp automatiques (WhatsApp Business Platform, Cloud API de Meta).
+    | Inactives tant que WHATSAPP_TOKEN et WHATSAPP_PHONE_NUMBER_ID sont vides.
+    | Chaque message est payant (tarif « utilitaire » de Meta) et part d'un modèle approuvé par Meta.
+    | Seules les personnes qui ont accepté les alertes WhatsApp dans leur profil les reçoivent.
+    */
+    'whatsapp' => [
+        'token' => env('WHATSAPP_TOKEN'),
+        'phone_number_id' => env('WHATSAPP_PHONE_NUMBER_ID'),
+        'graph_version' => env('WHATSAPP_GRAPH_VERSION', 'v23.0'),
+        'language' => env('WHATSAPP_TEMPLATE_LANGUAGE', 'fr'),
+        'templates' => [
+            'travail' => env('WHATSAPP_TEMPLATE_TRAVAIL', 'nouveau_travail'),
+            'cours' => env('WHATSAPP_TEMPLATE_COURS', 'nouveau_cours'),
+        ],
+    ],
+
+    /*
     | Assistant IA (Claude, d'Anthropic) pour générer QCM, sujets d'examen, TD et résumés.
     | La clé se crée sur https://platform.claude.com ; elle reste dans .env, jamais dans le dépôt.
     | Prix en dollars par million de tokens, pour suivre la dépense dans l'administration.

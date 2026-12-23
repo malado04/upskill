@@ -54,7 +54,13 @@ class AuthController extends Controller
             'education_level_id' => ['nullable', 'exists:education_levels,id'],
             'goal_type' => ['nullable', 'in:'.implode(',', array_keys(User::GOAL_TYPES))],
             'goal' => ['nullable', 'string', 'max:160'],
+            'whatsapp_opt_in' => ['boolean'],
         ]);
+        if (filled($data['phone'] ?? null) && ! \App\Support\WhatsApp::normalize($data['phone'])) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['phone' => 'Numéro invalide. Exemple : 77 123 45 67 ou +221 77 123 45 67.']);
+        }
+        $data['whatsapp_opt_in'] = ! empty($data['whatsapp_opt_in']) && filled($data['phone'] ?? null);
+        $data['whatsapp_opt_in_at'] = $data['whatsapp_opt_in'] ? now() : null;
 
         $role = $data['account'] === 'parent' ? User::ROLE_PARENT : User::ROLE_STUDENT;
         unset($data['account']);
@@ -67,7 +73,7 @@ class AuthController extends Controller
         Auth::login($user);
         $request->session()->regenerate();
 
-        return redirect($user->homeRoute())->with('success', 'Bienvenue sur LMS Pikine Nord !');
+        return redirect()->intended($user->homeRoute())->with('success', 'Bienvenue sur LMS Pikine Nord !');
     }
 
     public function logout(Request $request): RedirectResponse

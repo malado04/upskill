@@ -3,7 +3,7 @@ import AuthCard from '@/Components/AuthCard.vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
 
 defineProps({ educationLevels: { type: Array, default: () => [] }, goalTypes: { type: Object, default: () => ({}) } });
-const form = useForm({ account: 'student', education_level_id: '', goal_type: '', goal: '', name: '', email: '', phone: '', password: '', password_confirmation: '' });
+const form = useForm({ account: 'student', education_level_id: '', goal_type: '', goal: '', name: '', email: '', phone: '', whatsapp_opt_in: false, password: '', password_confirmation: '' });
 const submit = () => form.post('/inscription', { onFinish: () => form.reset('password', 'password_confirmation') });
 </script>
 
@@ -59,8 +59,13 @@ const submit = () => form.post('/inscription', { onFinish: () => form.reset('pas
                 <p v-if="form.errors.email" class="field-error">{{ form.errors.email }}</p>
             </div>
             <div>
-                <label for="phone" class="field-label">Téléphone <span class="font-normal text-muted">(facultatif)</span></label>
-                <input id="phone" v-model="form.phone" type="tel" class="field" autocomplete="tel" />
+                <label for="phone" class="field-label">Numéro WhatsApp <span class="font-normal text-muted">(facultatif, pour recevoir les invitations du maître)</span></label>
+                <input id="phone" v-model="form.phone" type="tel" class="field" autocomplete="tel" placeholder="77 123 45 67" />
+                <p v-if="form.errors.phone" class="field-error">{{ form.errors.phone }}</p>
+                <label v-if="form.phone" class="mt-2 flex items-start gap-2.5 text-[15px]">
+                    <input v-model="form.whatsapp_opt_in" type="checkbox" class="mt-1 size-5 accent-brand-600" />
+                    <span>J’accepte de recevoir sur WhatsApp les alertes de mes classes (nouveaux devoirs, TD, cours). Je peux l’arrêter dans mon profil.</span>
+                </label>
                 <p v-if="form.errors.phone" class="field-error">{{ form.errors.phone }}</p>
             </div>
             <div class="grid gap-5 sm:grid-cols-2">

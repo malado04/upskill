@@ -63,6 +63,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/invitations/{token}', [ClassroomController::class, 'showInvitation'])->name('invitations.show');
     Route::post('/invitations/{token}/accepter', [ClassroomController::class, 'accept'])->name('invitations.accept');
     Route::post('/invitations/{token}/refuser', [ClassroomController::class, 'decline'])->name('invitations.decline');
+    Route::get('/espace/notifications', [\App\Http\Controllers\NotificationController::class, 'index'])->name('notifications');
+    Route::get('/rejoindre/{code}', [ClassroomController::class, 'joinLink'])->name('classroom.join.link');
     Route::post('/rejoindre', [ClassroomController::class, 'join'])->middleware('throttle:10,1')->name('classroom.join');
     Route::get('/classe/{course}', [ClassroomController::class, 'show'])->name('classroom.show');
     Route::get('/espace/messages', [MessageController::class, 'index'])->name('messages');

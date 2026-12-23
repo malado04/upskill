@@ -33,7 +33,7 @@ class ClassroomController extends Controller
             'invitation' => [
                 'token' => $invitation->token,
                 'status' => $invitation->status,
-                'email' => $invitation->email,
+                'email' => $invitation->recipient(),
                 'mine' => $invitation->belongsToUser($user),
                 'teacher' => $invitation->inviter?->name ?? $invitation->course->instructor?->name,
                 'course' => [
@@ -51,6 +51,9 @@ class ClassroomController extends Controller
         $invitation = $this->pendingInvitation($request, $token);
         Enrollment::firstOrCreate(['user_id' => $request->user()->id, 'course_id' => $invitation->course_id]);
         $invitation->update(['status' => 'accepted', 'user_id' => $request->user()->id, 'responded_at' => now()]);
+        if ($invitation->phone && blank($request->user()->phone)) {
+            $request->user()->update(['phone' => '+'.$invitation->phone]);
+        }
 
         return redirect()->route('classroom.show', $invitation->course)->with('success', 'Bienvenue dans la classe « '.$invitation->course->title.' » !');
     }
@@ -61,6 +64,29 @@ class ClassroomController extends Controller
         $invitation->update(['status' => 'declined', 'user_id' => $request->user()->id, 'responded_at' => now()]);
 
         return redirect($request->user()->homeRoute())->with('success', 'Invitation refusée.');
+    }
+
+    /** Lien de la classe partagé (sur WhatsApp par exemple) : l'élève confirme puis rejoint. */
+    public function joinLink(Request $request, string $code): Response|RedirectResponse
+    {
+        $course = Course::where('join_code', strtoupper($code))->published()->with('instructor')->first();
+        if (! $course) {
+            return redirect($request->user()->homeRoute())->with('error', 'Ce lien de classe n’est plus valable. Demandez un nouveau lien à votre maître.');
+        }
+        if ($course->enrollments()->where('user_id', $request->user()->id)->exists()) {
+            return redirect()->route('classroom.show', $course);
+        }
+
+        return Inertia::render('Classroom/Join', [
+            'course' => [
+                'title' => $course->title,
+                'summary' => $course->summary,
+                'program' => $course->programLabel(),
+                'period' => AdminClassroom::period($course),
+                'teacher' => $course->instructor?->name,
+                'code' => $course->join_code,
+            ],
+        ]);
     }
 
     public function join(Request $request): RedirectResponse
@@ -166,7 +192,7 @@ class ClassroomController extends Controller
     private function pendingInvitation(Request $request, string $token): CourseInvitation
     {
         $invitation = CourseInvitation::where('token', $token)->with('course')->firstOrFail();
-        abort_unless($invitation->belongsToUser($request->user()), 403, 'Cette invitation est adressée à une autre adresse e-mail.');
+        abort_unless($invitation->belongsToUser($request->user()), 403, 'Cette invitation est adressée à une autre personne.');
         abort_unless($invitation->status === 'pending' && $invitation->course->status === 'published', 410, 'Cette invitation n’est plus valable.');
 
         return $invitation;

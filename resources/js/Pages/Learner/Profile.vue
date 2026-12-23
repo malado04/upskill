@@ -5,6 +5,7 @@ import { Head, useForm } from '@inertiajs/vue3';
 const props = defineProps({
     profile: Object,
     isStudent: Boolean,
+    whatsappActive: Boolean,
     educationLevels: { type: Array, default: () => [] },
     goalTypes: { type: Object, default: () => ({}) },
     categories: { type: Array, default: () => [] },
@@ -42,10 +43,25 @@ const submit = () => form.put('/espace/profil', { preserveScroll: true, onSucces
                         <p v-if="form.errors.email" class="field-error">{{ form.errors.email }}</p>
                     </div>
                     <div>
-                        <label for="phone" class="field-label">Téléphone</label>
-                        <input id="phone" v-model="form.phone" type="tel" class="field" autocomplete="tel" />
+                        <label for="phone" class="field-label">Numéro WhatsApp</label>
+                        <input id="phone" v-model="form.phone" type="tel" class="field" autocomplete="tel" placeholder="77 123 45 67" />
+                        <p v-if="form.errors.phone" class="field-error">{{ form.errors.phone }}</p>
                     </div>
                 </div>
+            </section>
+            <section id="alertes" class="card flex flex-col gap-4 p-6">
+                <h2 class="text-lg font-bold">Mes alertes</h2>
+                <p class="text-[15px] text-muted">Vous êtes prévenu quand le maître publie un devoir, un exercice, un TD, un TP ou une leçon dans vos classes, et quand un nouveau cours arrive dans vos domaines. Les alertes s’affichent toujours dans votre espace (cloche en haut de l’écran).</p>
+                <label class="flex items-start gap-3">
+                    <input v-model="form.notify_email" type="checkbox" class="mt-1 size-5 accent-brand-600" />
+                    <span>Recevoir aussi les alertes par e-mail</span>
+                </label>
+                <label class="flex items-start gap-3">
+                    <input v-model="form.whatsapp_opt_in" type="checkbox" class="mt-1 size-5 accent-brand-600" />
+                    <span>J’accepte de recevoir les alertes sur WhatsApp, au numéro indiqué plus haut. <span class="text-muted">Je peux l’arrêter à tout moment en décochant cette case.</span></span>
+                </label>
+                <p v-if="form.errors.whatsapp_opt_in" class="field-error">{{ form.errors.whatsapp_opt_in }}</p>
+                <p v-if="form.whatsapp_opt_in && !whatsappActive" class="rounded-xl bg-sand-100 px-4 py-3 text-sm text-muted">Votre accord est enregistré. Les alertes WhatsApp commenceront dès que la plateforme aura activé ce service.</p>
             </section>
             <section v-if="isStudent" class="card flex flex-col gap-5 p-6">
                 <div>

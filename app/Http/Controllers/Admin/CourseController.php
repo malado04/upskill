@@ -10,6 +10,7 @@ use App\Models\LessonDocument;
 use Illuminate\Validation\ValidationException;
 use App\Models\Lesson;
 use App\Models\User;
+use App\Support\Alerts;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -86,6 +87,7 @@ class CourseController extends Controller
 
             return $course;
         });
+        Alerts::newCourse($course);
 
         return redirect()->route('admin.courses.edit', $course)->with('success', $this->savedMessage($course, 'Cours créé.'));
     }
@@ -160,12 +162,22 @@ class CourseController extends Controller
 
         // Le programme n'est remplacé que s'il est envoyé avec le formulaire.
         $syncModules = $request->has('modules');
-        DB::transaction(function () use ($course, $data, $modules, $syncModules) {
+        $wasPublished = $course->status === 'published';
+        $wasListed = $wasPublished && $course->visibility === 'public';
+        $created = DB::transaction(function () use ($course, $data, $modules, $syncModules) {
             $course->update($data);
-            if ($syncModules) {
-                $this->syncModules($course, $modules);
-            }
+
+            return $syncModules ? $this->syncModules($course, $modules) : [];
         });
+
+        // Alertes : nouveau cours dans le catalogue pour ceux qui suivent le domaine,
+        // nouvelles leçons pour les élèves déjà inscrits (s'il était déjà publié).
+        if (! $wasListed) {
+            Alerts::newCourse($course);
+        }
+        if ($wasPublished && $created) {
+            Alerts::newLessons($course, Lesson::whereIn('id', $created)->orderBy('id')->get());
+        }
 
         return back()->with('success', $this->savedMessage($course, 'Cours enregistré.'));
     }
@@ -263,8 +275,10 @@ class CourseController extends Controller
      * Enregistre le plan du cours : met à jour les modules et leçons existants
      * (identifiés par leur id), crée les nouveaux et supprime ceux retirés.
      */
-    private function syncModules(Course $course, array $modules): void
+    /** @return array<int, int> identifiants des leçons créées */
+    private function syncModules(Course $course, array $modules): array
     {
+        $created = [];
         $keptModules = [];
         $keptLessons = [];
 
@@ -282,6 +296,7 @@ class CourseController extends Controller
             foreach (array_values($lessons) as $l => $lessonData) {
                 $lesson = Lesson::whereIn('course_module_id', $course->modules()->select('id'))->find($lessonData['id'] ?? 0)
                     ?? new Lesson;
+                $isNew = ! $lesson->exists;
                 $lesson->fill([
                     'course_module_id' => $module->id,
                     'title' => $lessonData['title'],
@@ -294,6 +309,9 @@ class CourseController extends Controller
                     'position' => $l + 1,
                 ])->save();
                 $keptLessons[] = $lesson->id;
+                if ($isNew) {
+                    $created[] = $lesson->id;
+                }
 
                 if ($lesson->isAssessment() && (array_key_exists('questions', $lessonData) || ! empty($lessonData['questions_sync']))) {
                     $this->syncQuestions($lesson, $lessonData['questions'] ?? []);
@@ -306,6 +324,8 @@ class CourseController extends Controller
 
         Lesson::whereIn('course_module_id', $course->modules()->select('id'))->whereNotIn('id', $keptLessons)->delete();
         $course->modules()->whereNotIn('id', $keptModules)->delete();
+
+        return $created;
     }
 
     /**

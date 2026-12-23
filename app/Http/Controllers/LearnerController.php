@@ -106,10 +106,11 @@ class LearnerController extends Controller
     {
         return Inertia::render('Learner/Profile', [
             'profile' => [
-                ...$request->user()->only(['name', 'email', 'phone', 'education_level_id', 'goal_type', 'goal']),
+                ...$request->user()->only(['name', 'email', 'phone', 'education_level_id', 'goal_type', 'goal', 'notify_email', 'whatsapp_opt_in']),
                 'interests' => $request->user()->interests ?? [],
             ],
             'isStudent' => $request->user()->role === \App\Models\User::ROLE_STUDENT,
+            'whatsappActive' => \App\Support\WhatsApp::apiEnabled(),
             'educationLevels' => \App\Models\EducationLevel::ordered(),
             'goalTypes' => \App\Models\User::GOAL_TYPES,
             'categories' => \App\Models\Category::orderBy('name')->get(['id', 'name']),
@@ -129,11 +130,26 @@ class LearnerController extends Controller
             'goal' => ['nullable', 'string', 'max:160'],
             'interests' => ['nullable', 'array', 'max:20'],
             'interests.*' => ['integer', 'exists:categories,id'],
+            'notify_email' => ['boolean'],
+            'whatsapp_opt_in' => ['boolean'],
             'current_password' => ['nullable', 'required_with:password', 'current_password'],
             'password' => ['nullable', 'confirmed', Password::min(8)],
         ]);
 
+        if (filled($data['phone'] ?? null) && ! \App\Support\WhatsApp::normalize($data['phone'])) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['phone' => 'Numéro invalide. Exemple : 77 123 45 67 ou +221 77 123 45 67.']);
+        }
+        if (! empty($data['whatsapp_opt_in']) && blank($data['phone'] ?? null)) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['whatsapp_opt_in' => 'Indiquez d’abord votre numéro WhatsApp.']);
+        }
+
         $user->fill(collect($data)->only(['name', 'email', 'phone'])->all());
+        $user->notify_email = (bool) ($data['notify_email'] ?? $user->notify_email);
+        $optIn = (bool) ($data['whatsapp_opt_in'] ?? false);
+        if ($optIn && ! $user->whatsapp_opt_in) {
+            $user->whatsapp_opt_in_at = now(); // date de l'accord, à garder comme preuve
+        }
+        $user->whatsapp_opt_in = $optIn;
         if ($user->role === \App\Models\User::ROLE_STUDENT) {
             $user->fill([
                 'education_level_id' => $data['education_level_id'] ?? null,

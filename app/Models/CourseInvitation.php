@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use App\Support\WhatsApp;
 use Illuminate\Support\Str;
 
 /**
@@ -13,7 +14,7 @@ use Illuminate\Support\Str;
  */
 class CourseInvitation extends Model
 {
-    protected $fillable = ['course_id', 'email', 'user_id', 'invited_by', 'token', 'status', 'responded_at'];
+    protected $fillable = ['course_id', 'email', 'phone', 'user_id', 'invited_by', 'token', 'status', 'responded_at'];
 
     protected function casts(): array
     {
@@ -24,7 +25,7 @@ class CourseInvitation extends Model
     {
         static::creating(function (CourseInvitation $invitation) {
             $invitation->token ??= Str::random(48);
-            $invitation->email = mb_strtolower(trim($invitation->email));
+            $invitation->email = $invitation->email ? mb_strtolower(trim($invitation->email)) : null;
         });
     }
 
@@ -43,15 +44,56 @@ class CourseInvitation extends Model
         return $this->belongsTo(User::class, 'invited_by');
     }
 
-    /** Invitations en attente adressées à cet utilisateur (par compte ou par e-mail). */
+    /** Invitations en attente adressées à cet utilisateur (par compte, par e-mail ou par numéro WhatsApp). */
     public function scopePendingFor(Builder $query, User $user): Builder
     {
+        $phone = WhatsApp::normalize($user->phone);
+
         return $query->where('status', 'pending')
-            ->where(fn ($q) => $q->where('user_id', $user->id)->orWhere('email', mb_strtolower($user->email)));
+            ->where(function ($q) use ($user, $phone) {
+                $q->where('user_id', $user->id)->orWhere('email', mb_strtolower($user->email));
+                if ($phone) {
+                    $q->orWhere('phone', $phone);
+                }
+            });
+    }
+
+    /** Invitation envoyée sur WhatsApp : le lien reçu suffit pour l'accepter. */
+    public function isWhatsApp(): bool
+    {
+        return $this->email === null && $this->phone !== null;
     }
 
     public function belongsToUser(User $user): bool
     {
-        return $this->user_id === $user->id || $this->email === mb_strtolower($user->email);
+        if ($this->user_id !== null) {
+            return $this->user_id === $user->id;
+        }
+
+        return ($this->email !== null && $this->email === mb_strtolower($user->email))
+            || ($this->phone !== null && $this->phone === WhatsApp::normalize($user->phone))
+            || $this->isWhatsApp();
+    }
+
+    /** Destinataire lisible : l'adresse e-mail ou le numéro. */
+    public function recipient(): string
+    {
+        return $this->email ?? WhatsApp::display($this->phone) ?? '';
+    }
+
+    /** Message prêt à envoyer sur WhatsApp, avec le lien de l'invitation. */
+    public function whatsappText(): string
+    {
+        $course = $this->course;
+        $teacher = $this->inviter?->name ?? $course->instructor?->name ?? 'Votre maître';
+
+        return "Bonjour, {$teacher} vous invite à rejoindre la classe « {$course->title} » sur LMS Pikine Nord.\n"
+            ."Ouvrez ce lien pour accepter : ".route('invitations.show', $this->token)."\n"
+            ."Code de la classe : {$course->join_code}";
+    }
+
+    public function whatsappLink(): string
+    {
+        return WhatsApp::link($this->phone, $this->whatsappText());
     }
 }

@@ -601,6 +601,122 @@ class LmsTest extends TestCase
         $this->actingAs($this->learner())->postJson('/admin/ia/generer', $payload)->assertForbidden();
     }
 
+    public function test_teacher_invites_by_whatsapp_and_shares_the_class_link(): void
+    {
+        \Illuminate\Support\Facades\Notification::fake();
+        $teacher = User::where('email', 'pape.sy@example.com')->firstOrFail();
+        $course = \App\Models\Course::where('join_code', 'NOEL25')->firstOrFail();
+
+        $this->assertSame('221771234567', \App\Support\WhatsApp::normalize('77 123 45 67'));
+        $this->assertSame('33612345678', \App\Support\WhatsApp::normalize('+33 6 12 34 56 78'));
+        $this->assertNull(\App\Support\WhatsApp::normalize('12'));
+
+        // E-mails et numéros mélangés : l'e-mail part tout de suite, le numéro attend le clic du maître.
+        $this->actingAs($teacher)->post("/admin/cours/{$course->slug}/invitations", ['emails' => "nouvel.eleve@example.com\n77 123 45 67"])
+            ->assertSessionHasNoErrors();
+        \Illuminate\Support\Facades\Notification::assertSentOnDemandTimes(\App\Notifications\CourseInvitationNotification::class, 1);
+        $invitation = \App\Models\CourseInvitation::where('phone', '221771234567')->firstOrFail();
+        $this->assertNull($invitation->email);
+
+        $this->actingAs($teacher)->get("/admin/cours/{$course->slug}/classe")->assertInertia(fn ($page) => $page
+            ->where('course.share_whatsapp', fn ($url) => str_starts_with($url, 'https://wa.me/?text=') && str_contains(urldecode($url), '/rejoindre/NOEL25'))
+            ->where('invitations', fn ($list) => collect($list)->contains(fn ($i) => $i['email'] === '+221 77 123 45 67' && str_starts_with($i['whatsapp'], 'https://wa.me/221771234567?text=') && str_contains(urldecode($i['whatsapp']), $invitation->token)))
+            ->where('students', fn ($list) => collect($list)->contains(fn ($s) => $s['whatsapp'] && str_starts_with($s['whatsapp'], 'https://wa.me/221770000001') && $s['guardians'][0]['whatsapp'] !== null)));
+
+        // Un invalide est refusé.
+        $this->actingAs($teacher)->post("/admin/cours/{$course->slug}/invitations", ['emails' => 'abc'])->assertSessionHasErrors('emails');
+
+        // L'élève qui reçoit le lien sur WhatsApp crée son compte puis accepte ; son numéro est enregistré.
+        $newcomer = User::factory()->create(['role' => User::ROLE_STUDENT, 'phone' => null]);
+        $this->actingAs($newcomer)->get("/invitations/{$invitation->token}")->assertInertia(fn ($page) => $page->where('invitation.mine', true));
+        $this->actingAs($newcomer)->post("/invitations/{$invitation->token}/accepter")->assertRedirect("/classe/{$course->slug}");
+        $this->assertTrue($course->students()->whereKey($newcomer->id)->exists());
+        $this->assertSame('+221771234567', $newcomer->fresh()->phone);
+        // Le lien déjà utilisé ne sert pas à un autre.
+        $other = User::factory()->create(['role' => User::ROLE_STUDENT]);
+        $this->actingAs($other)->post("/invitations/{$invitation->token}/accepter")->assertForbidden();
+
+        // Le lien de la classe partagé dans un groupe : page de confirmation puis inscription.
+        $this->actingAs($other)->get('/rejoindre/noel25')->assertInertia(fn ($page) => $page->component('Classroom/Join')->where('course.code', 'NOEL25'));
+        $this->actingAs($other)->post('/rejoindre', ['code' => 'NOEL25'])->assertRedirect("/classe/{$course->slug}");
+        $this->actingAs($other)->get('/rejoindre/NOEL25')->assertRedirect("/classe/{$course->slug}");
+
+        // Un visiteur sans compte est renvoyé vers la connexion, puis revient sur le lien.
+        auth()->logout();
+        $this->get('/rejoindre/NOEL25')->assertRedirect('/connexion');
+
+        // Le numéro d'un élève n'est pas montré à un autre élève dans les messages.
+        $child = User::where('email', 'eleve@example.com')->firstOrFail();
+        $this->actingAs($child)->get("/espace/messages?avec={$teacher->id}")->assertInertia(fn ($page) => $page->where('partner.whatsapp', null));
+        $this->actingAs($teacher)->get("/admin/messages?avec={$child->id}")->assertInertia(fn ($page) => $page->where('partner.whatsapp', fn ($u) => str_starts_with($u, 'https://wa.me/221770000001')));
+    }
+
+    public function test_class_members_and_domain_followers_are_alerted(): void
+    {
+        \Illuminate\Support\Facades\Http::fake(['graph.facebook.com/*' => \Illuminate\Support\Facades\Http::response(['messages' => [['id' => 'wamid.1']]])]);
+        $teacher = User::where('email', 'pape.sy@example.com')->firstOrFail();
+        $course = \App\Models\Course::where('join_code', 'NOEL25')->firstOrFail();
+        $child = User::where('email', 'eleve@example.com')->firstOrFail();
+        $parent = User::where('email', 'parent@example.com')->firstOrFail();
+        $child->notifications()->delete();
+
+        // Sans clés Meta : alerte dans l'espace et par e-mail, rien sur WhatsApp.
+        \Illuminate\Support\Facades\Notification::fake();
+        $this->actingAs($teacher)->post("/admin/cours/{$course->slug}/travaux", ['title' => 'TD des fractions', 'kind' => 'td', 'due_at' => now()->addDays(3)->format('Y-m-d H:i')])->assertSessionHasNoErrors();
+        \Illuminate\Support\Facades\Notification::assertSentTo($child, \App\Notifications\LmsAlert::class, fn ($n, $channels) => $n->type === 'travail' && $channels === ['database', 'mail'] && str_contains($n->title, 'TD'));
+        \Illuminate\Support\Facades\Notification::assertSentTo($parent, \App\Notifications\LmsAlert::class, fn ($n, $channels) => ! in_array(\App\Notifications\Channels\WhatsAppChannel::class, $channels, true));
+        \Illuminate\Support\Facades\Notification::assertNotSentTo($teacher, \App\Notifications\LmsAlert::class);
+
+        // Avec les clés : WhatsApp seulement pour le parent, qui a donné son accord.
+        config(['lms.whatsapp.token' => 'test-token', 'lms.whatsapp.phone_number_id' => '123']);
+        $this->actingAs($teacher)->post("/admin/cours/{$course->slug}/travaux", ['title' => 'Exercice bonus', 'kind' => 'exercice'])->assertSessionHasNoErrors();
+        \Illuminate\Support\Facades\Notification::assertSentTo($parent, \App\Notifications\LmsAlert::class, fn ($n, $channels) => $n->whatsappParams[1] === 'Exercice « Exercice bonus »' && in_array(\App\Notifications\Channels\WhatsAppChannel::class, $channels, true));
+        \Illuminate\Support\Facades\Notification::assertSentTo($child, \App\Notifications\LmsAlert::class, fn ($n, $channels) => $n->whatsappParams[1] === 'Exercice « Exercice bonus »' && ! in_array(\App\Notifications\Channels\WhatsAppChannel::class, $channels, true));
+
+        // Le canal appelle bien la Cloud API avec un modèle approuvé.
+        (new \App\Notifications\Channels\WhatsAppChannel)->send($parent, new \App\Notifications\LmsAlert('travail', 't', 'b', 'https://exemple.sn/x', [$course->title, 'TD « A »', '3 janv.']));
+        \Illuminate\Support\Facades\Http::assertSent(fn ($r) => str_contains($r->url(), '/123/messages') && $r['to'] === '221770000002'
+            && $r['template']['name'] === 'nouveau_travail' && count($r['template']['components'][0]['parameters']) === 5);
+
+        // Une nouvelle leçon ajoutée au cours déjà publié prévient aussi la classe.
+        \Illuminate\Support\Facades\Notification::fake();
+        $modules = $course->modules()->with('lessons')->get()->map(fn ($m) => ['id' => $m->id, 'title' => $m->title, 'lessons' => $m->lessons->map(fn ($l) => [
+            'id' => $l->id, 'title' => $l->title, 'type' => $l->type, 'kind' => $l->kind, 'duration' => $l->duration_minutes, 'content' => $l->content ?? 'x', 'video_url' => $l->video_url,
+        ])->all()])->all();
+        $modules[0]['lessons'][] = ['title' => 'TP : la balance de Noël', 'type' => 'text', 'kind' => 'tp', 'duration' => 20, 'content' => 'Peser des objets.'];
+        $this->actingAs($teacher)->put("/admin/cours/{$course->slug}", [
+            ...$course->only(['title', 'summary', 'category_id', 'education_level_id', 'level', 'price', 'status', 'pass_mark', 'visibility', 'program']),
+            'modules' => $modules,
+        ])->assertSessionHasNoErrors();
+        \Illuminate\Support\Facades\Notification::assertSentTo($child, \App\Notifications\LmsAlert::class, fn ($n) => $n->type === 'lecon' && str_contains($n->body, 'TP « TP : la balance de Noël »'));
+
+        // Un nouveau cours publié dans le catalogue prévient ceux qui suivent ce domaine.
+        $learner = User::where('email', 'apprenant@example.com')->firstOrFail();
+        $category = \App\Models\Category::first();
+        $learner->update(['interests' => [$category->id]]);
+        $admin = User::where('role', User::ROLE_ADMIN)->firstOrFail();
+        $this->actingAs($admin)->post('/admin/cours', [
+            'title' => 'Un cours tout neuf', 'summary' => 'Nouveau.', 'category_id' => $category->id,
+            'level' => 'debutant', 'price' => 0, 'status' => 'published', 'pass_mark' => 50, 'visibility' => 'public', 'program' => 'cours',
+            'modules' => [['title' => 'M1', 'lessons' => [['title' => 'L1', 'type' => 'text', 'duration' => 5, 'content' => 'x']]]],
+        ])->assertSessionHasNoErrors();
+        \Illuminate\Support\Facades\Notification::assertSentTo($learner, \App\Notifications\LmsAlert::class, fn ($n) => $n->type === 'cours' && str_contains($n->title, 'Un cours tout neuf'));
+
+        // Page des notifications et accord WhatsApp dans le profil.
+        $alert = new \App\Notifications\LmsAlert('travail', 'Devoir à faire : test', 'Corps', 'https://exemple.sn');
+        $child->notifications()->create(['id' => (string) \Illuminate\Support\Str::uuid(), 'type' => $alert::class, 'data' => $alert->toArray($child)]);
+        $this->actingAs($child)->get('/espace')->assertInertia(fn ($page) => $page->where('unreadNotifications', 1));
+        $this->actingAs($child)->get('/espace/notifications')->assertInertia(fn ($page) => $page->component('Notifications')->where('items.0.title', 'Devoir à faire : test'));
+        $this->assertSame(0, $child->unreadNotifications()->count());
+
+        $this->actingAs($child)->put('/espace/profil', ['name' => $child->name, 'email' => $child->email, 'phone' => '', 'whatsapp_opt_in' => true])->assertSessionHasErrors('whatsapp_opt_in');
+        $this->actingAs($child)->put('/espace/profil', ['name' => $child->name, 'email' => $child->email, 'phone' => '77 000 00 01', 'whatsapp_opt_in' => true, 'notify_email' => false])->assertSessionHasNoErrors();
+        $child->refresh();
+        $this->assertTrue($child->whatsapp_opt_in);
+        $this->assertNotNull($child->whatsapp_opt_in_at);
+        $this->assertFalse($child->notify_email);
+    }
+
     public function test_teacher_runs_a_private_class_like_classroom(): void
     {
         \Illuminate\Support\Facades\Notification::fake();

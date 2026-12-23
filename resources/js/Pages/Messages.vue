@@ -2,7 +2,7 @@
 import AdminLayout from '@/Layouts/AdminLayout.vue';
 import LearnerLayout from '@/Layouts/LearnerLayout.vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { MessageSquare, Send } from 'lucide-vue-next';
+import { MessageCircle, MessageSquare, Send } from 'lucide-vue-next';
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 
 const props = defineProps({
@@ -68,6 +68,7 @@ watch(() => props.partner?.id, (id) => (form.recipient_id = id ?? null));
                         <header class="flex items-center gap-3 border-b border-sand-200 px-5 py-4">
                             <span class="flex size-10 items-center justify-center rounded-full bg-brand-50 text-sm font-bold text-brand-700">{{ partner.initials }}</span>
                             <span class="flex flex-col"><b class="font-semibold">{{ partner.name }}</b><span class="text-[13px] text-muted">{{ partner.role }}</span></span>
+                            <a v-if="partner.whatsapp" :href="partner.whatsapp" target="_blank" rel="noopener" class="ml-auto flex min-h-10 items-center gap-1.5 rounded-lg bg-[#25D366] px-3 text-sm font-semibold text-[#0B3D22]"><MessageCircle class="size-4" aria-hidden="true" /> WhatsApp</a>
                         </header>
                         <div ref="list" class="flex max-h-[520px] flex-1 flex-col gap-2.5 overflow-y-auto px-5 py-4" aria-live="polite">
                             <p v-if="!thread.length" class="m-auto text-sm text-muted">Écrivez votre premier message.</p>

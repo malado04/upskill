@@ -41,6 +41,7 @@ class HandleInertiaRequests extends Middleware
             'appName' => config('app.name'),
             'contact' => config('lms.contact'),
             'pendingAssignments' => fn () => $request->user() ? CourseProgress::pendingAssignmentsCount($request->user()) : 0,
+            'unreadNotifications' => fn () => $request->user()?->unreadNotifications()->count() ?? 0,
             'unreadMessages' => fn () => $request->user() ? \App\Models\Message::where('recipient_id', $request->user()->id)->whereNull('read_at')->count() : 0,
             'pendingExams' => function () use ($request) {
                 $user = $request->user();

@@ -2,7 +2,7 @@
 import ProgressBar from '@/Components/ProgressBar.vue';
 import AdminLayout from '@/Layouts/AdminLayout.vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { CalendarClock, ClipboardList, Copy, Megaphone, MessageSquare, Pencil, RefreshCw, Trash2, UserPlus, Users } from 'lucide-vue-next';
+import { CalendarClock, ClipboardList, Copy, Megaphone, MessageCircle, MessageSquare, Pencil, RefreshCw, Trash2, UserPlus, Users } from 'lucide-vue-next';
 import { ref } from 'vue';
 
 const props = defineProps({
@@ -93,8 +93,9 @@ const inviteStatus = { pending: ['En attente', 'bg-amber-100 text-amber-700'], d
                 <div v-if="course.join_code" class="flex flex-col items-start gap-2 rounded-2xl bg-white/10 p-4">
                     <span class="text-[13px] text-brand-100">Code de la classe</span>
                     <span class="font-display text-[28px] font-extrabold tracking-[.2em]">{{ course.join_code }}</span>
-                    <div class="flex gap-2">
+                    <div class="flex flex-wrap gap-2">
                         <button type="button" class="flex min-h-10 items-center gap-1.5 rounded-lg bg-white px-3 text-sm font-semibold text-brand-700" @click="copyCode"><Copy class="size-4" aria-hidden="true" /> {{ copied ? 'Copié' : 'Copier' }}</button>
+                        <a v-if="course.share_whatsapp" :href="course.share_whatsapp" target="_blank" rel="noopener" class="flex min-h-10 items-center gap-1.5 rounded-lg bg-[#25D366] px-3 text-sm font-semibold text-[#0B3D22]"><MessageCircle class="size-4" aria-hidden="true" /> Partager sur WhatsApp</a>
                         <button type="button" class="flex min-h-10 items-center gap-1.5 rounded-lg px-3 text-sm font-semibold text-white hover:bg-white/10" @click="newCode"><RefreshCw class="size-4" aria-hidden="true" /> Nouveau code</button>
                     </div>
                 </div>
@@ -203,8 +204,16 @@ const inviteStatus = { pending: ['En attente', 'bg-amber-100 text-amber-700'], d
                     <p v-if="!students.length" class="py-4 text-muted">Aucun élève pour l’instant. Invitez-les ou donnez-leur le code de la classe.</p>
                     <div v-for="s in students" :key="s.id" class="flex flex-wrap items-center gap-3 border-t border-sand-200 py-3">
                         <span class="flex size-10 items-center justify-center rounded-full bg-amber-100 text-sm font-bold text-amber-700">{{ s.initials }}</span>
-                        <span class="flex min-w-0 flex-[1_1_180px] flex-col"><b class="truncate font-semibold">{{ s.name }}</b><span class="truncate text-sm text-muted">{{ s.email }}</span></span>
+                        <span class="flex min-w-0 flex-[1_1_180px] flex-col"><b class="truncate font-semibold">{{ s.name }}</b><span class="truncate text-sm text-muted">{{ s.email }}</span>
+                            <span v-if="s.guardians.length" class="flex flex-wrap items-center gap-x-2 text-sm text-muted">Parent :
+                                <template v-for="g in s.guardians" :key="g.name">
+                                    <a v-if="g.whatsapp" :href="g.whatsapp" target="_blank" rel="noopener" class="font-semibold text-[#128C4A] hover:underline" :aria-label="`Écrire à ${g.name} sur WhatsApp`">{{ g.name }} (WhatsApp)</a>
+                                    <span v-else>{{ g.name }}</span>
+                                </template>
+                            </span>
+                        </span>
                         <span class="flex flex-[0_1_180px] items-center gap-2 text-sm text-muted"><ProgressBar :value="s.percent" :label="`Progression de ${s.name}`" /> {{ s.percent }}%</span>
+                        <a v-if="s.whatsapp" :href="s.whatsapp" target="_blank" rel="noopener" class="flex size-10 items-center justify-center rounded-lg bg-[#E3F8EA] text-[#128C4A] hover:bg-[#C9F0D6]" :aria-label="`Écrire à ${s.name} sur WhatsApp`"><MessageCircle class="size-4" /></a>
                         <Link :href="`/admin/messages?avec=${s.id}`" class="flex size-10 items-center justify-center rounded-lg hover:bg-sand-200" :aria-label="`Écrire à ${s.name}`"><MessageSquare class="size-4" /></Link>
                         <button type="button" class="flex size-10 items-center justify-center rounded-lg text-[#B3261E] hover:bg-[#FBE1D9]" :aria-label="`Retirer ${s.name} de la classe`" @click="removeStudent(s)"><Trash2 class="size-4" /></button>
                     </div>
@@ -213,16 +222,17 @@ const inviteStatus = { pending: ['En attente', 'bg-amber-100 text-amber-700'], d
                 <div class="flex min-w-0 flex-[1_1_300px] flex-col gap-5">
                     <form class="card flex flex-col gap-3 !rounded-[18px] p-5" @submit.prevent="sendInvites">
                         <h2 class="flex items-center gap-2 text-lg font-bold"><UserPlus class="size-5 text-brand-600" aria-hidden="true" /> Inviter des élèves</h2>
-                        <label for="emails" class="field-label">Adresses e-mail <span class="font-normal text-muted">(une par ligne ou séparées par des virgules)</span></label>
-                        <textarea id="emails" v-model="invite.emails" rows="4" class="field" placeholder="eleve1@exemple.sn&#10;eleve2@exemple.sn" required />
+                        <label for="emails" class="field-label">Adresses e-mail ou numéros WhatsApp <span class="font-normal text-muted">(un par ligne)</span></label>
+                        <textarea id="emails" v-model="invite.emails" rows="4" class="field" placeholder="eleve1@exemple.sn&#10;77 123 45 67" required />
                         <p v-if="invite.errors.emails" class="field-error">{{ invite.errors.emails }}</p>
-                        <p class="text-sm text-muted">L’élève reçoit un e-mail et voit l’invitation dans son espace. Il l’accepte pour entrer dans la classe.</p>
+                        <p class="text-sm text-muted">Par e-mail, l’élève reçoit l’invitation tout de suite. Pour un numéro, cliquez ensuite sur « WhatsApp » dans la liste : le message part de votre WhatsApp avec le lien de la classe. L’élève l’accepte pour entrer.</p>
                         <button type="submit" class="btn-primary self-start" :disabled="invite.processing">Envoyer les invitations</button>
                     </form>
                     <section v-if="invitations.length" class="card flex flex-col gap-2 !rounded-[18px] p-5">
                         <h2 class="mb-1 font-bold">Invitations</h2>
                         <div v-for="i in invitations" :key="i.id" class="flex items-center gap-2 text-sm">
-                            <span class="min-w-0 flex-1 truncate">{{ i.email }}</span>
+                            <span class="min-w-0 flex-1 break-all">{{ i.email }}</span>
+                            <a v-if="i.whatsapp" :href="i.whatsapp" target="_blank" rel="noopener" class="flex min-h-9 items-center gap-1 rounded-lg bg-[#25D366] px-2.5 text-xs font-bold text-[#0B3D22]" :aria-label="`Envoyer l’invitation à ${i.email} sur WhatsApp`"><MessageCircle class="size-3.5" aria-hidden="true" /> WhatsApp</a>
                             <span class="rounded-full px-2.5 py-0.5 text-xs font-semibold" :class="inviteStatus[i.status]?.[1]">{{ inviteStatus[i.status]?.[0] ?? i.status }}</span>
                             <button type="button" class="flex size-9 items-center justify-center rounded-lg text-[#B3261E] hover:bg-[#FBE1D9]" :aria-label="`Retirer l’invitation de ${i.email}`" @click="cancelInvite(i)"><Trash2 class="size-4" /></button>
                         </div>

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Message;
 use App\Models\User;
+use App\Support\WhatsApp;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -59,7 +60,7 @@ class MessageController extends Controller
             'contacts' => $user->messageContacts()->orderBy('name')->take(200)->get()
                 ->reject(fn ($c) => $partnerIds->contains($c->id))
                 ->map(fn ($c) => ['id' => $c->id, 'name' => $c->name, 'role' => self::roleLabel($c)])->values(),
-            'partner' => $partner ? ['id' => $partner->id, 'name' => $partner->name, 'initials' => $partner->initials(), 'role' => self::roleLabel($partner), 'can_reply' => $user->canMessage($partner)] : null,
+            'partner' => $partner ? ['id' => $partner->id, 'name' => $partner->name, 'initials' => $partner->initials(), 'role' => self::roleLabel($partner), 'can_reply' => $user->canMessage($partner), 'whatsapp' => $this->whatsappFor($user, $partner)] : null,
             'thread' => $thread,
         ]);
     }
@@ -89,5 +90,19 @@ class MessageController extends Controller
             User::ROLE_PARENT => 'Parent',
             default => collect(['Élève', $u->educationLevel?->name])->filter()->join(' · '),
         };
+    }
+
+    /**
+     * Le maître (ou l'administration) peut aussi joindre l'élève ou le parent sur WhatsApp.
+     * Le numéro d'un élève ou d'un parent n'est jamais montré aux autres élèves.
+     */
+    private function whatsappFor(User $user, User $partner): ?string
+    {
+        if (! $user->isStaff() || ! $user->canMessage($partner)) {
+            return null;
+        }
+        $phone = WhatsApp::normalize($partner->phone);
+
+        return $phone ? WhatsApp::link($phone, "Bonjour {$partner->name}, ") : null;
     }
 }

@@ -56,6 +56,17 @@ class Lesson extends Model
     }
 
     /** Leçon évaluée par des questions (QCM ou examen). */
+    /** Nom court affiché dans les alertes : QCM, examen, TD, TP ou leçon. */
+    public function label(): string
+    {
+        return match (true) {
+            $this->type === 'quiz' => 'QCM',
+            $this->type === 'exam' => 'examen',
+            in_array($this->kind, ['td', 'tp'], true) => strtoupper($this->kind),
+            default => 'leçon',
+        };
+    }
+
     public function isAssessment(): bool
     {
         return in_array($this->type, ['quiz', 'exam'], true);

@@ -31,8 +31,28 @@ Le certificat est délivré automatiquement quand toutes les leçons d’un cour
 - Dans **Gérer la classe** (`/admin/cours/{cours}/classe`), le maître invite ses élèves par e-mail ou leur donne le **code de la classe**. Il publie des **annonces** et des **travaux** (devoir, exercice, TD, TP, rattrapage) avec leur date limite. Il fixe aussi les **dates limites** des QCM, examens, TD et TP du programme, et suit la progression de chaque élève.
 - L’élève voit l’invitation sur son tableau de bord et l’accepte, ou rejoint la classe avec le code. La page de sa classe (`/classe/{cours}`) montre les annonces et les travaux à rendre, avec leur date limite.
 - **Messages** : l’élève et ses parents écrivent au maître, qui leur répond. L’administration peut écrire à tout le monde.
+- Invitations et partage par **WhatsApp**, et **alertes** des nouveaux travaux : voir plus bas.
 
 Les e-mails d’invitation partent avec la configuration `MAIL_*` du `.env`. Par défaut ils sont écrits dans `storage/logs`.
+
+### WhatsApp et alertes
+
+- **Inviter par WhatsApp** : dans « Gérer la classe », le maître peut taper des numéros WhatsApp (77 123 45 67 ou +221…) en plus des e-mails. Un bouton « WhatsApp » ouvre ensuite son propre WhatsApp avec le message et le lien d’invitation déjà écrits : c’est gratuit, rien à configurer.
+- **Partager la classe** : le bouton « Partager sur WhatsApp » envoie le lien de la classe (`/rejoindre/{code}`) à un contact ou à un groupe. Un élève sans compte crée son compte puis revient sur le lien.
+- **Joindre un élève ou un parent** : le maître a un bouton WhatsApp à côté de chaque élève (et de ses parents) et dans les messages. Le numéro d’un élève n’est jamais montré aux autres élèves.
+- **Alertes** : les élèves d’une classe et leurs parents sont prévenus quand le maître publie un devoir, un exercice, un TD, un TP ou ajoute une leçon. Les personnes qui suivent un domaine (centres d’intérêt du profil, ou inscrites à un cours du domaine) sont prévenues quand un nouveau cours y est publié. L’alerte apparaît sous la cloche (`/espace/notifications`), part par e-mail si la personne le souhaite, et sur WhatsApp si elle a coché son accord dans son profil.
+- Les alertes passent par la file d’attente : en production, lancez `php artisan queue:work` (ou mettez `QUEUE_CONNECTION=sync`).
+
+**Alertes WhatsApp automatiques (payantes, désactivées par défaut).** Elles utilisent la WhatsApp Business Platform (Cloud API) de Meta :
+
+1. Créer un compte Meta Business (business.facebook.com) et faire vérifier l’entreprise ou la mairie.
+2. Sur developers.facebook.com, créer une application de type « Business » et y ajouter WhatsApp. Ajouter un numéro de téléphone dédié (il ne doit pas être utilisé dans l’application WhatsApp normale) et un moyen de paiement.
+3. Faire approuver deux modèles de messages, catégorie « Utilitaire », langue français :
+   - `nouveau_travail` : « Bonjour {{1}}, nouveau travail dans la classe {{2}} : {{3}}. Date limite : {{4}}. Ouvrir : {{5}} »
+   - `nouveau_cours` : « Bonjour {{1}}, un nouveau cours est publié en {{2}} : {{3}}. Le découvrir : {{4}} »
+4. Créer un jeton permanent (utilisateur système) et mettre dans `.env` : `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`.
+
+Chaque alerte WhatsApp est facturée par Meta au tarif « utilitaire » du pays du destinataire (pour le Sénégal, zone « Reste de l’Afrique »). Seules les personnes qui ont donné leur accord dans leur profil les reçoivent ; la date de l’accord est enregistrée.
 
 ### Assistant IA (facultatif)
 

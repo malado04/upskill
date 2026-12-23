@@ -424,6 +424,21 @@ class CatalogueSeeder extends Seeder
         $noel->announcements()->create(['user_id' => $teacher->id, 'body' => "Bienvenue dans les révisions de Noël ! Chaque jour, 20 minutes suffisent. Le TD est à rendre avant samedi.", 'created_at' => now()->subDay()]);
         $child->courses()->attach($noel->id);
         CourseInvitation::create(['course_id' => $noel->id, 'email' => $child->email, 'user_id' => $child->id, 'invited_by' => $teacher->id, 'status' => 'accepted', 'responded_at' => now()->subDays(2)]);
+        // Numéros fictifs pour la démonstration de WhatsApp
+        $child->update(['phone' => '+221 77 000 00 01']);
+        $parent->update(['phone' => '+221 77 000 00 02', 'whatsapp_opt_in' => true, 'whatsapp_opt_in_at' => now()->subDays(3)]);
+        foreach ([
+            ['travail', 'Exercice à faire : fractions de Noël', "Nouveau travail dans « {$noel->title} » : Exercice « fractions de Noël ».", route('learner.assignments')],
+            ['cours', 'Nouveau cours en Mathématiques : Calcul mental au quotidien', 'Un nouveau cours vient d’être publié dans le domaine « Mathématiques ».', route('courses.index')],
+        ] as $i => [$type, $title, $body, $url]) {
+            $child->notifications()->create([
+                'id' => (string) \Illuminate\Support\Str::uuid(),
+                'type' => \App\Notifications\LmsAlert::class,
+                'data' => compact('type', 'title', 'body', 'url'),
+                'created_at' => now()->subHours(2 + $i * 20),
+            ]);
+        }
+        CourseInvitation::create(['course_id' => $noel->id, 'phone' => '221770000003', 'invited_by' => $teacher->id]);
 
         Message::create(['sender_id' => $parent->id, 'recipient_id' => $teacher->id, 'course_id' => $noel->id, 'body' => 'Bonjour Monsieur Sy, Moussa a du mal avec les fractions. Que me conseillez-vous ?', 'created_at' => now()->subDays(1)->setTime(19, 5)]);
         Message::create(['sender_id' => $teacher->id, 'recipient_id' => $parent->id, 'course_id' => $noel->id, 'body' => 'Bonjour Madame, faites-lui refaire le TD de partage avec des objets de la maison. Je reprendrai avec lui en classe.', 'read_at' => null, 'created_at' => now()->subHours(3)]);

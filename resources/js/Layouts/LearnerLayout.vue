@@ -12,6 +12,7 @@ const search = ref('');
 
 const pending = computed(() => page.props.pendingAssignments ?? 0);
 const unread = computed(() => page.props.unreadMessages ?? 0);
+const alerts = computed(() => page.props.unreadNotifications ?? 0);
 const contact = computed(() => page.props.contact ?? {});
 const nav = computed(() => user.value?.role === 'parent' ? [
     { label: 'Mes enfants', href: '/parent', icon: Users },
@@ -78,12 +79,12 @@ const isActive = (href) => page.url.split('?')[0] === href;
                 </form>
                 <div v-if="user" class="flex items-center gap-3.5">
                     <Link
-                        href="/espace/devoirs"
+                        href="/espace/notifications"
                         class="relative flex size-11 items-center justify-center rounded-xl border border-sand-300 bg-white hover:bg-sand-50"
-                        :aria-label="pending ? `${pending} devoir(s) à rendre` : 'Notifications'"
+                        :aria-label="alerts ? `${alerts} nouvelle(s) notification(s)` : 'Notifications'"
                     >
                         <Bell class="size-5" aria-hidden="true" />
-                        <span v-if="pending" class="absolute top-2.5 right-2.5 size-2 rounded-full bg-[#D14B2B]" />
+                        <span v-if="alerts" class="absolute -top-1.5 -right-1.5 flex min-w-5 items-center justify-center rounded-full bg-[#D14B2B] px-1 text-[11px] font-bold text-white">{{ alerts }}</span>
                     </Link>
                     <span class="flex size-[42px] items-center justify-center rounded-full bg-amber-100 text-sm font-bold text-amber-700">{{ user.initials }}</span>
                     <span class="flex flex-col leading-tight">
