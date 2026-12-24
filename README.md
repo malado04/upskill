@@ -79,6 +79,8 @@ LMS_AI_MONTHLY_BUDGET_USD=20
 
 Modèle utilisé : `claude-opus-5-5` (4 $ par million de jetons en entrée, 20 $ en sortie, soit environ 0,06 $ pour un QCM de 10 questions). Chaque génération est enregistrée avec son coût (`ai_generations`) et l’assistant s’arrête quand le budget du mois est atteint.
 
+Le guide complet, par rôle, est dans [docs/guide-utilisation.md](docs/guide-utilisation.md).
+
 ## Installation en local
 
 Prérequis : PHP 8.3+, Composer, Node.js 20+.
