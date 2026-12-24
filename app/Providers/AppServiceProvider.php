@@ -8,21 +8,18 @@ class AppServiceProvider extends ServiceProvider
 {
     /**
      * Register any application services.
-     *
-     * @return void
      */
-    public function register()
+    public function register(): void
     {
         //
     }
 
     /**
      * Bootstrap any application services.
-     *
-     * @return void
      */
-    public function boot()
+    public function boot(): void
     {
-        //
+        // Les réglages modifiés dans l'administration passent avant le .env.
+        \App\Models\Setting::applyToConfig();
     }
 }

@@ -2,170 +2,192 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Assignment;
+use App\Models\Course;
 use App\Models\Message;
-use App\Models\Student;
 use App\Models\User;
-use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Str;
+use App\Support\WhatsApp;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Routing\Route;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Inertia\Inertia;
+use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
-use Pusher\Pusher;
-use Twilio\Jwt\AccessToken;
-use Twilio\Jwt\Grants\VideoGrant;
-
-class MessageController extends AdminBaseController
+/**
+ * Messagerie façon WhatsApp : conversations privées (élèves, parents, maître, administration)
+ * et groupe de chaque classe, avec photos et fichiers, « vu » et non-lus.
+ */
+class MessageController extends Controller
 {
-    //
-    public function messages(Request $request)
+    public function index(Request $request): Response
     {
-        $messages = [];
+        $user = $request->user();
 
-        $selected_student = false;
-
-        $student_id = $request->query("id");
-
-        $current_time_plus_five_minutes = time() + 5 * 60;
-
-        $users = User::all()
-            ->keyBy("id")
-            ->all();
-
-        $students = Student::orderBy("last_conversion", "desc")
-            ->get()
-            ->keyBy("id")
-            ->all();
-
-        $last_conversion_student = Student::orderBy(
-            "last_conversion",
-            "desc"
-        )->first();
-        $last_conversion_student_id = 0;
-        if ($last_conversion_student) {
-            $last_conversion_student_id = $last_conversion_student->id;
+        // La conversation ouverte est lue : on la marque avant de compter les non-lus.
+        if ($request->filled('classe')) {
+            $opened = Course::where('slug', $request->string('classe')->toString())->first();
+            abort_unless($opened && Message::canUseGroup($user, $opened), 403);
+            Message::markGroupRead($user, $opened);
+        } elseif ($request->filled('avec')) {
+            Message::where('sender_id', $request->integer('avec'))->where('recipient_id', $user->id)->where('is_group', false)->whereNull('read_at')->update(['read_at' => now()]);
         }
 
-        if (!$student_id) {
-            if ($last_conversion_student_id) {
-                $student_id = $last_conversion_student_id;
-            } else {
-                $student_id = Student::first()->id ?? 0;
-            }
+        $messages = Message::where('is_group', false)
+            ->where(fn ($q) => $q->where('sender_id', $user->id)->orWhere('recipient_id', $user->id))
+            ->latest('id')->get();
+        $partnerIds = $messages->map(fn ($m) => $m->sender_id === $user->id ? $m->recipient_id : $m->sender_id)->unique()->values();
+        $partners = User::whereIn('id', $partnerIds)->get()->keyBy('id');
+
+        $conversations = $partnerIds->map(function ($id) use ($messages, $partners, $user) {
+            $last = $messages->first(fn ($m) => $m->sender_id === $id || $m->recipient_id === $id);
+            $p = $partners->get($id);
+
+            return $p ? [
+                'id' => $p->id,
+                'name' => $p->name,
+                'initials' => $p->initials(),
+                'role' => self::roleLabel($p),
+                'last' => self::preview($last, $user),
+                'when' => $last->created_at->locale('fr')->diffForHumans(short: true),
+                'unread' => $messages->where('sender_id', $id)->where('recipient_id', $user->id)->whereNull('read_at')->count(),
+            ] : null;
+        })->filter()->values();
+
+        // Groupes de classe
+        $groupCourses = Message::groupsFor($user);
+        $reads = DB::table('group_reads')->where('user_id', $user->id)->pluck('last_read_id', 'course_id');
+        $groupMessages = Message::where('is_group', true)->whereIn('course_id', $groupCourses->pluck('id'))->latest('id')->get();
+        $groups = $groupCourses->map(function (Course $c) use ($groupMessages, $reads, $user) {
+            $mine = $groupMessages->where('course_id', $c->id);
+            $last = $mine->first();
+
+            return [
+                'slug' => $c->slug,
+                'name' => $c->title,
+                'members' => $c->enrollments()->count() + 1,
+                'last' => $last ? self::preview($last, $user, true) : 'Groupe de la classe',
+                'when' => $last?->created_at->locale('fr')->diffForHumans(short: true),
+                'unread' => $mine->where('sender_id', '!=', $user->id)->filter(fn ($m) => $m->id > ($reads[$c->id] ?? 0))->count(),
+                'sort' => $last?->id ?? 0,
+            ];
+        })->sortByDesc('sort')->values();
+
+        $partner = null;
+        $group = null;
+        $thread = [];
+        if ($request->filled('classe')) {
+            $course = $groupCourses->firstWhere('slug', $request->string('classe')->toString());
+            abort_unless($course, 403);
+            $memberReads = DB::table('group_reads')->where('course_id', $course->id)->where('user_id', '!=', $user->id)->pluck('last_read_id');
+            $thread = Message::where('is_group', true)->where('course_id', $course->id)->with(['sender:id,name', 'course:id,instructor_id'])
+                ->latest('id')->take(200)->get()->reverse()->values()
+                ->map(fn (Message $m) => $m->toBubble($user, $m->sender_id === $user->id ? $memberReads->filter(fn ($r) => $r >= $m->id)->count() : null));
+            $group = ['slug' => $course->slug, 'name' => $course->title, 'members' => $course->enrollments()->count() + 1, 'teacher' => $course->instructor?->name];
+        } elseif ($request->filled('avec')) {
+            $partner = User::find($request->integer('avec'));
+            abort_unless($partner && ($user->canMessage($partner) || $partnerIds->contains($partner->id)), 403);
+
+            Message::where('sender_id', $partner->id)->where('recipient_id', $user->id)->where('is_group', false)->whereNull('read_at')->update(['read_at' => now()]);
+            $thread = Message::between($user, $partner)->latest('id')->take(200)->get()->reverse()->values()->map(fn (Message $m) => $m->toBubble($user));
         }
 
-        if ($student_id) {
-            $messages = Message::where("to_id", $student_id)
-                ->orWhere("from_id", $student_id)
-                ->orderBy("time", "desc")
-                ->get();
-            $selected_student = Student::where("id", $student_id)->first();
-        }
-
-        return \view("messages.messages", [
-            "selected_navigation" => "messages",
-            "selected_student" => $selected_student,
-            "messages" => $messages,
-            "current_time_plus_five_minutes" => $current_time_plus_five_minutes,
-            "users" => $users,
-            "students" => $students,
-            "student_id" => $student_id,
+        return Inertia::render('Messages', [
+            'layout' => $user->isStaff() ? 'admin' : 'learner',
+            'conversations' => $conversations,
+            'groups' => $groups,
+            'contacts' => $user->messageContacts()->orderBy('name')->take(200)->get()
+                ->reject(fn ($c) => $partnerIds->contains($c->id))
+                ->map(fn ($c) => ['id' => $c->id, 'name' => $c->name, 'role' => self::roleLabel($c)])->values(),
+            'partner' => $partner ? ['id' => $partner->id, 'name' => $partner->name, 'initials' => $partner->initials(), 'role' => self::roleLabel($partner), 'can_reply' => $user->canMessage($partner), 'whatsapp' => $this->whatsappFor($user, $partner)] : null,
+            'group' => $group,
+            'thread' => $thread,
         ]);
     }
 
-    public function postMessages(Request $request)
+    public function store(Request $request): RedirectResponse
     {
-        $request->validate([
-            "message" => "nullable",
-            "student_id" => "required|integer",
+        $user = $request->user();
+        $data = $request->validate([
+            'recipient_id' => ['nullable', 'required_without:group', 'integer', 'exists:users,id'],
+            'group' => ['nullable', 'string'],
+            'body' => ['nullable', 'required_without:file', 'string', 'max:4000'],
+            'file' => ['nullable', 'file', 'max:10240', 'mimes:jpg,jpeg,png,webp,gif,pdf,doc,docx,xls,xlsx,ppt,pptx,txt,mp3,m4a,ogg,wav,aac'],
         ]);
 
-        $message = false;
-
-        if ($request->id) {
-            $message = Message::find($request->id)->first();
+        $attrs = ['sender_id' => $user->id, 'body' => filled($data['body'] ?? null) ? trim($data['body']) : null];
+        if ($file = $request->file('file')) {
+            $attrs += [
+                'attachment_path' => $file->store('messages', 'local'),
+                'attachment_name' => mb_substr($file->getClientOriginalName(), 0, 200),
+                'attachment_mime' => $file->getMimeType(),
+                'attachment_size' => $file->getSize(),
+            ];
         }
 
-        if (!$message) {
-            $message = new Message();
+        if (filled($data['group'] ?? null)) {
+            $course = Course::where('slug', $data['group'])->firstOrFail();
+            abort_unless(Message::canUseGroup($user, $course), 403, 'Vous ne faites pas partie de cette classe.');
+            Message::create([...$attrs, 'course_id' => $course->id, 'is_group' => true]);
+            Message::markGroupRead($user, $course);
+
+            return redirect()->to(($user->isStaff() ? '/admin/messages' : '/espace/messages').'?classe='.$course->slug);
         }
 
-        $message->to_id = $request->student_id;
-        $message->admin_id = $this->user->id;
-        $message->student_id = $request->student_id;
-        $message->from_id = $this->user->id;
-        $message->type = "Admin";
-        $message->message = $request->message;
-        $message->save();
+        $recipient = User::findOrFail($data['recipient_id']);
+        abort_unless($user->canMessage($recipient), 403, 'Vous ne pouvez pas écrire à cette personne.');
+        Message::create([...$attrs, 'recipient_id' => $recipient->id]);
+
+        return redirect()->to(($user->isStaff() ? '/admin/messages' : '/espace/messages').'?avec='.$recipient->id);
     }
 
-    public function messagesStore(Request $request, $action)
+    /** Pièce jointe : seulement pour l'expéditeur, le destinataire ou les membres du groupe. */
+    public function file(Request $request, Message $message): StreamedResponse
     {
-        switch ($action)
-        {
-            case 'admin-student-chat-generate-twilio-access-token':
+        $user = $request->user();
+        abort_unless($message->attachment_path, 404);
+        $allowed = $message->is_group
+            ? Message::canUseGroup($user, $message->course)
+            : in_array($user->id, [$message->sender_id, $message->recipient_id], true);
+        abort_unless($allowed, 403);
 
-                $request->validate([
-                    'student_id' => 'required|uuid',
-                    'also' => 'nullable|string',
-                ]);
+        $disposition = $message->isImage() || str_starts_with((string) $message->attachment_mime, 'audio/') || $message->attachment_mime === 'application/pdf' ? 'inline' : 'attachment';
 
-                $also = $request->input('also');
-
-
-                $student = Student::where('uuid', $request->student_id)->first();
-
-
-                if($student && !empty($this->settings['twilio_account_sid']) && !empty($this->settings['twilio_api_key']) && !empty($this->settings['twilio_api_secret']))
-                {
-
-                    $identity = 'user-student-'.$this->user->id.'-'.$student->id;
-
-                    $token = Cache::remember('twilio_access_token_' . $identity, 3500, function () use ($identity) {
-                        $accessToken = new AccessToken(
-                            $this->settings['twilio_account_sid'],
-                            $this->settings['twilio_api_key'],
-                            $this->settings['twilio_api_secret'],
-                            3600,
-                            $identity
-                        );
-                        $videoGrant = new VideoGrant();
-                        $accessToken->addGrant($videoGrant);
-                        return $accessToken->toJWT();
-                    });
-
-                    if($also === 'notify_student') {
-
-                        if (!empty($this->settings['pusher_app_id']) && !empty($this->settings['pusher_app_key']) && !empty($this->settings['pusher_app_secret'])) {
-                            $pusher = new Pusher(
-                                $this->settings['pusher_app_key'],
-                                $this->settings['pusher_app_secret'],
-                                $this->settings['pusher_app_id'],
-                                [
-                                    'cluster' => $this->settings['pusher_app_cluster'],
-                                    'useTLS' => true
-                                ],
-                            );
-
-                            $pusher->trigger($student->uuid, 'admin-video-call', [
-                                'first_name' => $this->user->first_name,
-                                'last_name' => $this->user->last_name,
-                                'token' => $token,
-                            ]);
-
-
-                        }
-                    }
-
-                    return response()->json([
-                        'identity' => $identity,
-                        'token' => $token,
-                    ]);
-                }
-
-
-                break;
-        }
+        return Storage::disk('local')->response($message->attachment_path, $message->attachment_name, [
+            'Content-Type' => $message->attachment_mime,
+            'X-Content-Type-Options' => 'nosniff',
+        ], $disposition);
     }
 
+    private static function preview(Message $m, User $viewer, bool $group = false): string
+    {
+        $who = $m->sender_id === $viewer->id ? 'Vous : ' : ($group ? (explode(' ', (string) $m->sender?->name)[0]).' : ' : '');
+        $text = $m->body ?: ($m->isImage() ? 'Photo' : 'Fichier : '.$m->attachment_name);
+
+        return $who.mb_strimwidth($text, 0, 70, '…');
+    }
+
+    private static function roleLabel(User $u): string
+    {
+        return match ($u->role) {
+            User::ROLE_ADMIN => 'Administration',
+            User::ROLE_INSTRUCTOR => 'Maître ou formateur',
+            User::ROLE_PARENT => 'Parent',
+            default => collect(['Élève', $u->educationLevel?->name])->filter()->join(' · '),
+        };
+    }
+
+    /**
+     * Le maître (ou l'administration) peut aussi joindre l'élève ou le parent sur WhatsApp.
+     * Le numéro d'un élève ou d'un parent n'est jamais montré aux autres élèves.
+     */
+    private function whatsappFor(User $user, User $partner): ?string
+    {
+        if (! $user->isStaff() || ! $user->canMessage($partner)) {
+            return null;
+        }
+        $phone = WhatsApp::normalize($partner->phone);
+
+        return $phone ? WhatsApp::link($phone, "Bonjour {$partner->name}, ") : null;
+    }
 }
